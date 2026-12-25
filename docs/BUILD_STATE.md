@@ -18,13 +18,25 @@ design is built before more screens are added, so nothing is designed twice. Whe
 
 ## Now
 
-Milestone 2's engine, then the redesign (screens for milestones 2 and 3 are built once, in the new design).
+Everything in the four milestones is built. Left: the outside critique of the screens (two rounds at most), the
+last full run, and the report.
 
 ## Done
 
 **Milestone 1.** All twelve defects are fixed. Each has a test that was seen failing on the old code:
 `test:regressions` (engine, paperwork) and `test:recovery` (cancel, dead worker, page weight, CSP, 404).
-CI is in `.github/workflows/ci.yml`. Opening the page costs 194 KB of script, down from about 459 KB.
+CI is in `.github/workflows/ci.yml`.
+
+**Milestone 2.** Form rules with sources, several rules at once, photo and signature preparation, receipts.
+
+**Milestone 3.** Results feed other tools, changing one's mind, undo, compare, joining photos with PDFs, PDF to
+Word, offline, installing, sharing in, a page for each form.
+
+**Milestone 4.** Sending through Gmail, the API, the sent log, plans, teams, encrypted links, legal pages. All of it
+against stand-ins for Google, Paddle and Resend. Not built: Resend as a way to send documents, which the brief
+calls optional and last.
+
+**Redesign.** Every screen. DESIGN.md is new.
 
 ## Decisions
 
@@ -40,16 +52,37 @@ CI is in `.github/workflows/ci.yml`. Opening the page costs 194 KB of script, do
 | `lib/company.ts` empty stops a Cloudflare build | The brief asks for it. **The next deploy fails until the owner fills it in** |
 | Server build goes to `.next-server` | The two builds used to overwrite each other |
 | Browser tests drive the page through one helper file | A redesign changes the helper and not what is proved |
+| No HEIC decoder | Every browser one is libheif and libde265, which are LGPL. Safari opens HEIC by itself. Elsewhere the screen says which phone setting avoids it |
+| Shared files wait in the service worker's memory | Writing them down would put documents in browser storage. If Android stops the worker first, the page asks again |
+| Gmail gets each email straight from the browser | ARCHITECTURE.md used to plan a stop in R2. This way we never hold a document |
+| Emails are streamed to Gmail | Chrome repeats a whole request when a reused connection drops, and the recipient gets two. A stream cannot be repeated |
+| An email with no answer is "Not certain" | Calling it failed invites a second copy. Calling it sent may be untrue |
+| 7 MB for each email sent through Gmail | The ordinary address accepts more, but the ceiling has not been measured with a real account |
+| Email allowance is fair use, not a lock | Sending runs on the person's device. Links are enforced by the server |
+| Free accounts get Solo's allowance while billing is off | So the owner can use sending before selling it. **Do not announce sign-in before plans are on** |
+| Prices: ₹499 and $99 a month | From ARCHITECTURE.md and the owner's one known customer. Change `lib/plans.ts` and Paddle together |
+| Sign-in codes: 12 a minute for each network address | Phone networks put many people behind one. A code allows five guesses |
+| The price is on the screen before the sign-in | Finding out after making an account feels like a trick |
 
 ## Only the owner can supply
 
-- `lib/company.ts`: legal name, address, jurisdiction, support email.
+In order. DEPLOY.md has the steps.
+
+1. `lib/company.ts`: legal name, address, jurisdiction, support email. Nothing deploys without it.
+2. The SSC and RRB notices opened once, against the table below. They could only be read as quoted by a search engine.
+3. A legal read of `app/legal/`.
+4. A domain, after a trade mark check.
+5. A Google client, then verification for `gmail.send`. The slowest step.
+6. D1, R2 and the API's secrets. A Resend key for sign-in codes.
+7. A Paddle account, approved, with two prices and a webhook.
+8. One real email sent through Gmail, and one real purchase in Paddle's sandbox.
 
 ## Environment notes
 
 - Shell network: npm, GitHub and Google APIs are reachable. Paddle and Cloudflare are not. The exam portals were
   added to the owner's "Ram-aura" cloud environment with their approval, for reading the notices.
-- `test:browser` needs `build:server`. `test:static` and `test:recovery` need `build:static`.
+- `test:browser` needs `build:server`. `test:static`, `test:recovery` and `test:offline` need `build:static`.
+  `test:connected` needs `build:connected` and `npm run bundle` in `api/`.
 
 ## Portal rules, as read on 2026-12-25
 

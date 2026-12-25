@@ -2,15 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowClockwise, Minus, Plus, X } from "@phosphor-icons/react";
-import type { ItemKind, Requirement } from "@/lib/presets";
+import { onPaper, type ItemKind, type Requirement } from "@/lib/presets";
 import { drawPreview } from "@/lib/preview";
-import { describePixels } from "@/modules/prepare/check";
 import { whitenPaper } from "@/modules/prepare/clean";
-import { aspectFor, cropFor, maxZoom, moved, turnedShape, viewFor, type Shape, type View } from "@/modules/prepare/frame";
+import { aspectFor, cropFor, maxZoom, moved, turnedShape, viewFor, wholeZoom, type Shape, type View } from "@/modules/prepare/frame";
 import type { Edit } from "@/modules/prepare/types";
 import { FullScreen } from "@/components/ui/Sheet";
 
 const CENTRE: View = { zoom: 1, x: 0.5, y: 0.5 };
+/** Drawn as small as it is allowed to be. */
+const OUT: View = { ...CENTRE, zoom: 0 };
 const SHAPES = [
   { id: "whole", label: "All of it", aspect: null },
   { id: "portrait", label: "Portrait", aspect: 35 / 45 },
@@ -44,7 +45,7 @@ export function CropEditor({
   onClose: () => void;
 }) {
   const fixed = aspectFor(rule?.pixels);
-  const inky = kind === "signature" || kind === "thumb" || kind === "handwriting";
+  const inky = onPaper(kind);
   const [picture, setPicture] = useState<{ url: string; bitmap: ImageBitmap; shape: Shape } | null>(null);
   const [failed, setFailed] = useState(false);
   const [turn, setTurn] = useState<NonNullable<Edit["turn"]>>(edit?.turn ?? 0);
@@ -76,13 +77,16 @@ export function CropEditor({
 
   const upright = picture ? turnedShape(picture.shape, turn) : { width: 3, height: 4 };
   const aspect = fixed ?? SHAPES.find(({ id }) => id === shape)?.aspect ?? upright.width / upright.height;
-  const shown = view ?? (edit?.crop && picture && turn === (edit.turn ?? 0) && shape === "whole" && fixed ? viewFor(edit.crop, upright, aspect) : CENTRE);
+  // Writing starts with all of it in the frame. A photo always fills the frame.
+  const least = inky ? wholeZoom(upright, aspect) : 1;
+  const wanted = view ?? (edit?.crop && picture && turn === (edit.turn ?? 0) && shape === "whole" && fixed ? viewFor(edit.crop, upright, aspect) : { ...CENTRE, zoom: least });
+  const shown = { ...wanted, zoom: Math.max(least, wanted.zoom) };
   const furthest = maxZoom(upright, aspect, rule?.pixels);
   const crop = cropFor(shown, upright, aspect);
 
   const move = (dx: number, dy: number): void => setView((now) => moved(now ?? shown, dx, dy, upright, aspect));
   const zoomTo = (zoom: number): void =>
-    setView((now) => moved({ ...(now ?? shown), zoom: Math.min(furthest, Math.max(1, zoom)) }, 0, 0, upright, aspect));
+    setView((now) => moved({ ...(now ?? shown), zoom: Math.min(furthest, Math.max(least, zoom)) }, 0, 0, upright, aspect));
 
   return (
     <FullScreen label={`Line up ${title}`} onClose={onClose}>
@@ -103,13 +107,9 @@ export function CropEditor({
             <div className="flex items-center gap-5">
               <ExactSize picture={picture} turn={turn} crop={crop} clean={clean} rule={rule} aspect={aspect} />
               <p className="small text-soft">
-                {rule?.pixels?.kind === "exact"
-                  ? rule.pixels.width <= 240 && rule.pixels.height <= 230
-                    ? `This is what the form gets, at its real size: ${describePixels(rule.pixels)}.`
-                    : `This is what the form gets. The real one is ${describePixels(rule.pixels)}.`
-                  : rule?.pixels
-                    ? `This is what the form gets: ${describePixels(rule.pixels)}.`
-                    : "This is what the form gets."}
+                This is what the form gets
+                {rule?.pixels?.kind === "exact" && rule.pixels.width <= 240 && rule.pixels.height <= 230 ? ", at its real size" : ""}. Drag the picture to move it.
+                {crop.width < 0.995 || crop.height < 0.995 ? " What is outside the frame is cut off." : ""}
               </p>
             </div>
 
@@ -124,7 +124,7 @@ export function CropEditor({
                     className="choice"
                     onClick={() => {
                       setShape(id);
-                      setView(CENTRE);
+                      setView(OUT);
                     }}
                   >
                     {label}
@@ -134,7 +134,7 @@ export function CropEditor({
             )}
 
             <div className="flex items-center gap-1">
-              <button type="button" className="icon-btn" aria-label="Zoom out" disabled={shown.zoom <= 1} onClick={() => zoomTo(shown.zoom / 1.15)}>
+              <button type="button" className="icon-btn" aria-label="Zoom out" disabled={shown.zoom <= least + 0.001} onClick={() => zoomTo(shown.zoom / 1.15)}>
                 <Minus size={20} weight="bold" aria-hidden />
               </button>
               <input
@@ -143,9 +143,9 @@ export function CropEditor({
                 className="h-11 min-w-0 flex-1 accent-ink"
                 min={0}
                 max={100}
-                disabled={furthest <= 1.01}
-                value={furthest > 1 ? (Math.log(shown.zoom) / Math.log(furthest)) * 100 : 0}
-                onChange={(event) => zoomTo(furthest ** (Number(event.target.value) / 100))}
+                disabled={furthest / least <= 1.01}
+                value={furthest > least ? (Math.log(shown.zoom / least) / Math.log(furthest / least)) * 100 : 0}
+                onChange={(event) => zoomTo(least * (furthest / least) ** (Number(event.target.value) / 100))}
               />
               <button type="button" className="icon-btn" aria-label="Zoom in" disabled={shown.zoom >= furthest - 0.001} onClick={() => zoomTo(shown.zoom * 1.15)}>
                 <Plus size={20} weight="bold" aria-hidden />
@@ -155,7 +155,7 @@ export function CropEditor({
                 className="btn btn-plain ml-2"
                 onClick={() => {
                   setTurn((now) => ((now + 90) % 360) as NonNullable<Edit["turn"]>);
-                  setView(CENTRE);
+                  setView(OUT);
                 }}
               >
                 <ArrowClockwise size={19} weight="bold" aria-hidden />
@@ -263,7 +263,7 @@ function Frame({
       onPointerUp={(event) => fingers.current.delete(event.pointerId)}
       onPointerCancel={(event) => fingers.current.delete(event.pointerId)}
     >
-      <div className="pointer-events-none absolute top-1/2 left-1/2" style={{ width, height, transform: "translate(-50%, -50%)" }}>
+      <div className="pointer-events-none absolute top-1/2 left-1/2 bg-paper" style={{ width, height, transform: "translate(-50%, -50%)" }}>
         {picture ? (
           <div className="absolute" style={{ width: full.width, height: full.height, left: -crop.x * full.width, top: -crop.y * full.height }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}

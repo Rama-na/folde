@@ -8,7 +8,7 @@ import type { Edit } from "@/modules/prepare/types";
 import type { FileOutcome, WorkerFile } from "@/workers/protocol";
 import { formatBytes } from "./bytes";
 import { useGoal, type Goal } from "./goal";
-import { portalById, type Profile, type Requirement } from "./presets";
+import { onPaper, portalById, type Profile, type Requirement } from "./presets";
 import { useShrinkJob } from "./use-shrink-job";
 import { useWorkspace, type Doc } from "./workspace";
 
@@ -198,7 +198,7 @@ export function FitProvider({ children }: { children: React.ReactNode }) {
           ...pick(doc),
           id: item.id,
           name: item.saveAs ? item.saveAs + (/\.\w+$/.exec(doc.name)?.[0] ?? "") : doc.name,
-          task: { kind: "meet", rule: item.requirement, edit: edits.get(item.id) },
+          task: { kind: "meet", rule: item.requirement, edit: edits.get(item.id) ?? (onPaper(item.kind) ? { whole: true } : undefined) },
         })),
         null,
       );
@@ -277,11 +277,15 @@ function planText(
   };
   const small = chosen.filter((doc) => doc.size <= limit && stays(doc)).length;
   if (rule) return "Each file is checked against every rule you set.";
+  // The mistake that costs a second rejection: a photo at the size a certificate may be.
+  const kinds = new Set(chosen.flatMap((doc) => facts.get(doc.id)?.kind ?? []));
+  if (kinds.has("pdf") && kinds.size > 1) return "All of these get the same limit. If your form has another one for photos, do those on their own.";
   if (small === 0) return null;
   if (small === chosen.length) {
     return chosen.length === 1
       ? "This is already small enough, so it will be left as it is."
       : "These are already small enough, so they will be left as they are.";
   }
-  return `${small} ${small === 1 ? "is" : "are"} already small enough and will be left alone.`;
+  if (small === 1) return `${chosen.find((doc) => doc.size <= limit && stays(doc))?.name} is already small enough and will be left alone.`;
+  return `${small} of these are already small enough and will be left alone.`;
 }

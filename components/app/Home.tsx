@@ -18,14 +18,17 @@ import { TOOL_ICONS } from "./ToolIcons";
 const FORM_STOPS = UPLOAD_PRESETS.map((preset) => preset.bytes);
 const MAIL_STOPS = MAIL_PRESETS.map((preset) => preset.bytes);
 
+/** The two questions a stranger has before choosing a file: what it costs, and where it goes. */
+const PROMISE = "Free. Your PDFs and photos stay on this device.";
+
 /** Name the limit, hand over the files. Everything else is further down or one tap away. */
 export function Home() {
-  const { job, asked, finished, chosen } = useFit();
+  const { job, asked, finished, chosen, goal } = useFit();
   const { pickToFit, photograph } = useStarter();
   const underway = job.running || job.phase === "done" || job.phase === "interrupted";
 
   return (
-    <main className="pb-44 lg:pb-0">
+    <main className="pb-52 lg:pb-0">
       {(underway || chosen.length > 0) && (
         <div className="mx-auto max-w-[1360px] px-5 pb-2 lg:px-10">
           <button
@@ -48,10 +51,12 @@ export function Home() {
       <Limit />
 
       <div className="mx-auto max-w-[1360px] px-5 lg:px-10">
-        <section className="pt-7 lg:hidden">
-          <Forms />
-        </section>
-        <ActionBar tabs>
+        {goal.mode === "upload" && (
+          <section className="pt-5 lg:hidden">
+            <Forms />
+          </section>
+        )}
+        <ActionBar tabs note={<span className="lg:hidden">{PROMISE}</span>}>
           <div className="flex gap-3 lg:hidden">
             <button type="button" className="btn btn-go btn-big flex-1" onClick={() => pickToFit()}>
               Choose files
@@ -92,7 +97,7 @@ function Limit() {
               </button>
             ))}
           </div>
-          <div className="pt-9 pb-7 text-center lg:pt-14 lg:pb-12 lg:text-left">
+          <div className="pt-6 pb-4 text-center lg:pt-14 lg:pb-12 lg:text-left">
             <h1 id="ask" className="text-lg font-medium text-soft lg:text-2xl">
               Make my files fit {mail ? "an email limit of" : "under"}
             </h1>
@@ -104,11 +109,14 @@ function Limit() {
             >
               <Figure bytes={value} className="[--max:9.25rem] lg:[--max:clamp(13rem,20vw,18rem)]" />
             </button>
-            <div className="mt-5 min-h-[44px] lg:mt-8">
+            <div className="mt-4 min-h-[44px] lg:mt-8">
               {mail ? (
-                <p className="small mx-auto max-w-[34ch] text-soft lg:mx-0 lg:text-base">
-                  Email adds its own weight, so that is about {formatBytes(rawAttachmentBudget(goal.mail, 1))} of files in each message.
-                </p>
+                <div className="text-soft">
+                  <p className="small mx-auto max-w-[36ch] lg:mx-0 lg:text-base">
+                    Files get heavier inside an email. About {formatBytes(rawAttachmentBudget(goal.mail, 1))} of them fills {formatBytes(goal.mail)}, and that is counted for you.
+                  </p>
+                  <Typed onType={() => setExact(true)}>another limit</Typed>
+                </div>
               ) : rule ? (
                 <span className="inline-flex items-center gap-1 rounded-control bg-sunk pl-4 font-semibold">
                   <button type="button" className="min-h-[44px]" onClick={() => setExact(true)}>
@@ -119,20 +127,18 @@ function Limit() {
                   </button>
                 </span>
               ) : (
-                <button type="button" className="link min-h-[44px]" onClick={() => setExact(true)}>
-                  Set exact rules
-                </button>
+                <Typed onType={() => setExact(true)}>your form&apos;s rules</Typed>
               )}
             </div>
           </div>
         </div>
 
         <div className="hidden content-end pb-12 lg:grid">
-          <Forms />
+          {!mail && <Forms />}
           <button type="button" className="btn btn-go btn-big mt-10 w-full" onClick={() => pickToFit()}>
             Choose files
           </button>
-          <p className="small mt-3 text-center text-soft">Or drop them anywhere on this page.</p>
+          <p className="small mt-3 text-center text-soft">{PROMISE} You can drop them anywhere on this page.</p>
         </div>
       </div>
 
@@ -146,6 +152,18 @@ function Limit() {
       </div>
       {exact && <RuleSheet onClose={() => setExact(false)} />}
     </section>
+  );
+}
+
+/** Says that the tape moves, and offers the keyboard to anybody who would rather type. */
+function Typed({ children, onType }: { children: React.ReactNode; onType: () => void }) {
+  return (
+    <p className="text-soft">
+      Slide the tape, or{" "}
+      <button type="button" className="link min-h-[44px] text-ink" onClick={onType}>
+        type {children}
+      </button>
+    </p>
   );
 }
 

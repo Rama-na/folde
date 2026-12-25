@@ -1,35 +1,32 @@
 # ReadyPDF
 
-**Your files, under the limit.**
+**You name a limit, and every file you get back is measured to be inside it.**
 
-You name a size limit. ReadyPDF guarantees the files land under it.
+For two groups of people:
 
-Two shapes of the same job:
+- **Somebody filling in a form** that refuses anything over 200 KB, or wants a photo of exactly
+  200 × 230 pixels between 20 and 50 KB, and does not say what was wrong. The rules of UPSC, SSC,
+  NEET, JEE Main, IBPS and RRB are built in, each with the notice it came from.
+- **Somebody emailing a pile of documents** to a mail system that stops at 5 MB.
 
-- **Portal uploads** — a form that rejects anything over 200 KB and gives no useful
-  error. UPSC, SSC, RRB, IBPS, Aadhaar services, NEET, JEE, state e-service portals.
-- **Email attachments** — a pile of documents that has to reach someone whose mail
-  system caps attachments at 5 MB.
+Everything happens in the browser. There is no account and nothing is uploaded. It works with
+no connection once it has been opened, and it can be installed.
 
-It is not a PDF tools site. There is no editor, no signing, no annotation, no
-PDF→Word. Those are the crowded part of the market; this is the part nobody does.
+Alongside that: join, arrange, turn, remove and take out pages, photos to PDF and back, PDF to a
+Word draft, and passwords on and off. Those are a list one tap away. The limit is the front door.
 
-Everything runs in the browser. Documents are never uploaded.
+Optional, and absent unless configured: sending the finished emails from your own Gmail, a log of
+what was sent, encrypted links, and paid plans.
 
 ## The two things that make it work
 
-**A "5 MB limit" is not 5 MB of files.** Mail servers measure the encoded MIME
-message, and base64 inflates every attachment by about 37% before headers. A 5 MB
-cap is really about 3.5 MB of files; Gmail's 25 MB is about 17.8 MB. Tools that
-target the nominal number produce a "4.7 MB" email that bounces — on the wire it
-weighs 6.4 MB. `lib/bytes.ts` budgets against what the server actually measures.
+**A "5 MB limit" is not 5 MB of files.** Mail servers measure the encoded message, which is about
+37% larger than what is attached. A 5 MB limit holds about 3.5 MB of files. Tools that aim for the
+number on the sign make a "4.7 MB" email that weighs 6.4 MB and bounces. `lib/bytes.ts` counts
+what the server counts.
 
-**Split archives don't arrive.** A run of `.zip.001`, `.zip.002` attachments is a
-malware-delivery signature: Gmail's outbound filter and most corporate inbound
-filters delay or quarantine them, and a missing part is discovered only when
-reassembly fails. Plenty of government and enterprise systems reject `.zip` outright.
-So ReadyPDF never produces split volumes, and attaches files loosely by default. Every
-batch is complete and openable on its own.
+**Split archives do not arrive.** `.zip.001` and `.zip.002` look like malware to a mail filter,
+and many government systems refuse `.zip` altogether. Every file made here opens on its own.
 
 ## What it takes
 
@@ -39,9 +36,8 @@ JPEG (what portals specify) with their name changed to match, never upscaled, an
 never shrunk below a pixel floor — a photo that hits 50 KB and is rejected for being
 under 200x230 has solved nothing.
 
-HEIC is detected and attempted. Safari decodes it so it works on an iPhone; Chrome
-does not, and there it says which iPhone setting fixes it rather than shipping a
-multi-megabyte decoder for a case iOS mostly avoids anyway.
+HEIC works in Safari, so it works on an iPhone. Other browsers cannot open it, and there
+the screen says which phone setting avoids it. Every decoder that could be shipped is LGPL.
 
 ## How the shrinking works
 
@@ -79,19 +75,27 @@ refuses honestly instead.
 ## Layout
 
 ```
-app/            pages and route handlers
-components/     presentational only
+app/            pages: the app, one guide per form, legal pages, and the pages for links and paying
+components/     screens and parts. They decide nothing
 modules/
-  shrink/       the ladder, the effort curve, the target search
-  pack/         batching, budget arithmetic, how hard to shrink
-  deliver/      zip, download, Web Share
-lib/            brand, presets, byte arithmetic
-workers/        the document worker — all heavy work happens here
-scripts/        tests and build helpers
-tests/fixtures/ generated corpus (npm run fixtures)
+  shrink/       the ladder, and the search for the gentlest setting that fits
+  prepare/      several rules at once: size, minimum size, pixels, format. Returns a receipt
+  pack/         putting files into emails
+  split/        dividing a PDF that cannot travel alone
+  tools/        join, arrange, take out, convert, lock
+  pdf/          shared PDF work: copying pages safely, signatures, pictures
+  mail/         writing an email and sending it through Gmail
+  links/        encrypting a file for a link
+  deliver/      saving, ZIP, the phone's share menu
+lib/            limits, form rules, the brand name, and the state behind the screens
+workers/        the three background workers
+api/            the optional server: sign-in, plans, the sent log, links
+scripts/        tests and build steps
 ```
 
-`lib/presets.ts` is the single source of truth for every size target.
+`lib/presets.ts` is the only place a size limit or a form's rule is written down.
+[ARCHITECTURE.md](ARCHITECTURE.md) says how it fits together and [DESIGN.md](DESIGN.md) why it
+looks the way it does.
 
 ## Running it
 
@@ -100,50 +104,46 @@ npm install
 npm run dev
 ```
 
-## Deploying it
-
-ReadyPDF has no server: no API routes, nothing reads the environment at runtime, and
-all the work happens in the browser. `npm run build:static` produces a 3.5 MB
-folder of plain files that belongs on a CDN rather than in a container.
-
-See [DEPLOY.md](DEPLOY.md). Short version: Cloudflare Pages, build command
-`npm run build:static`, output directory `out`, no environment variables.
+Deploying is in [DEPLOY.md](DEPLOY.md). The free product is a folder of files and needs no
+settings except who operates it.
 
 ## Tests
 
-No jest, no vitest — `tsx` scripts, matching the sibling Thinnai repo.
+`tsx` scripts. No jest, no vitest.
 
 ```sh
-npm run test         # bytes, packing, images, the PDF ladder, and dividing
-npm run test:browser # the server build, driven in Chromium
-npm run test:static  # the static export, served as plain files
-npm run test:all     # all of it, both build targets
+npm test                 # the engine: sizes, packing, pictures, PDFs, tools, email, encryption
+npm run build:static
+npm run test:static      # 26 journeys in Chromium against the static build
+npm run test:recovery    # cancelling, a worker dying, the content policy, page weight
+npm run test:offline     # no connection, and sharing in from another app
+npm run build:server
+npm run test:browser     # the same 26 journeys against the server build
+npm run test:all         # everything above
+
+(cd api && npm install && npm test)   # the server, in a local Cloudflare
+npm run build:connected
+npm run test:connected   # sending, signing in, links and teams, against stand-ins for Google and Paddle
 ```
 
-`test:browser` ends with the case that started the project: 42 mixed files, 40 MB, at
-390px phone width. It currently reaches 10.2 MB in three emails — 4.9, 4.8 and 4.3 MB
-on the wire — in about 20 seconds. The pile is generated on first run
-(`npm run fixtures:pile`) and gitignored.
+The browser tests are not extra. The Node suite says nothing about the browser's picture
+encoder, the workers or pdf.js, and all three have had bugs that Node called fine.
 
-### What a probe costs
+The case that started the project is one of the journeys: 42 mixed files, 40 MB, on a phone. It
+comes out at 10.4 MB in three emails.
 
-Both search rungs are bounded, and both bounds were written after a phone made the
-point. Rung 3 budgets **page renders** (`MAX_PAGE_RENDERS`); rung 2 budgets
-**re-encoded megapixels** (`MAX_REENCODE_MEGAPIXELS`), because its probes are not the
-same size as each other. The narrowing interpolates from the sizes it has already
-measured rather than bisecting blindly, which is the difference between two probes
-and six on a long scan. A 20 MB forty-page document went from 469 megapixels of
-re-encoding to 71.
+### What a search costs
 
-`npm run test:browser` is not optional extra coverage. The Node suite says nothing
-about the OffscreenCanvas codec, the Web Worker, or pdf.js — and all three have
-already shipped bugs that a green Node run happily reported as fine.
+Both searches are bounded. The last rung has a budget of page drawings (`MAX_PAGE_RENDERS`), and
+the one before it a budget of megapixels (`MAX_REENCODE_MEGAPIXELS`). The next guess is worked
+out from sizes already measured, which takes two tries on a long scan where halving took six.
 
 ## Licensing note
 
 This project uses permissively licensed libraries only: `@cantoo/pdf-lib` (MIT),
-`pdfjs-dist` (Apache-2.0), `fflate` (MIT), `sharp` (Apache-2.0), `motion` (MIT),
-`@phosphor-icons/react` (MIT) and `lenis` (MIT).
+`pdfjs-dist` (Apache-2.0), `fflate` (MIT), `docx` (MIT), `sharp` (Apache-2.0, tests only) and
+`@phosphor-icons/react` (MIT) on the site, and `hono` (MIT) and `better-auth` (MIT) in the API.
+The typeface is Archivo, under the SIL Open Font Licence.
 
 **`pdf-lib` itself has not shipped since May 2022.** Everything here depended on it,
 which is a four-year-dormant library holding up the part of the product that opens
@@ -154,44 +154,19 @@ a truncated trailer instead of failing hard, and `extractContents()` for pulling
 text, images and approximate vector graphics out of a page. The swap was one line per
 import and the whole suite passed unchanged.
 
-**GSAP is not here, and was asked for.** Since 3.13 it costs nothing, but it ships
-under a bespoke "Standard no charge" licence rather than a permissive one, which puts
-it outside the rule above. `motion` was already a dependency, is MIT, and drives a
-scroll timeline perfectly well.
-
 **Ghostscript and MuPDF are AGPL.** Both compress PDFs very well and both are
 tempting. Shipping either as browser WASM is distribution, and running either
 server-side as a service triggers AGPL source obligations. Do not add either, in any
 form, without a decision to buy a commercial licence from Artifex.
 
-## The tools
+## PDF to Word
 
-Merge, reorder / rotate / delete pages, extract a range, photos into a PDF, pages out
-as photos, and a password on or off. All in `modules/tools`, all on the device, all
-through `@cantoo/pdf-lib`, and all returning either measured bytes or a sentence.
+It makes a draft of the text, with headings, paragraphs and simple lists, and says so before it
+starts. It does not copy the layout. Nothing with a permissive licence does that in a browser, and
+LibreOffice as a download is 78 MB. A scan has no text in it, and the tool says that too instead
+of handing back an empty file.
 
-What keeps this from being another wall of twenty-four tiles is `offer.ts`. Every
-other site in the category asks you to pick a tool and *then* upload, which is why
-their front pages look the way they do: with no files in hand, the only honest thing
-to show is everything. Here the files come first and the list is filtered by what they
-actually are. Two PDFs and a photo offer five things; a lone photo offers one.
+## Not here
 
-The size picker is always above that list. If a change puts a tool above it, or turns
-the list into a grid, the wedge is gone.
-
-Tools run in their own worker (`workers/tools.worker.ts`), separate from the
-compression worker, so a merge does not queue behind a forty-file shrink.
-
-## Not built yet
-
-**PDF to Word.** Researched, not refused. There is no good open-source browser library
-for it — every credible client-side option is proprietary, and the open-source tools
-that do it properly (LibreOffice, pdf2docx) are server-side. LibreOffice compiled to
-WASM is 78 MB unpacked, which is self-parody in a product about saving 200 KB. So it
-splits in two: a free on-device version built from `pdfjs` text extraction plus `docx`
-(MIT), honest about being a text draft rather than a copy of the layout, and a
-server-side version with real fidelity for whenever the paid tier exists.
-
-**Sending batches directly via Resend**, with delivery receipts, and **share links via
-R2**. Both mean documents reaching a server, so both arrive together with the interface
-that says so — see `.env.example`.
+A text editor for PDFs, annotation, legally binding signatures, reading text out of scans,
+native apps, other languages, and anything with a tracker in it.

@@ -2,10 +2,10 @@
 
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { ArrowSquareOut, Crop as CropIcon, Plus, X } from "@phosphor-icons/react";
+import { ArrowSquareOut, Plus, X } from "@phosphor-icons/react";
 import { isImage } from "@/lib/file-type";
 import { useFit } from "@/lib/fit";
-import { portalById, type Portal, type Profile } from "@/lib/presets";
+import { onPaper, portalById, type Portal, type Profile } from "@/lib/presets";
 import { go } from "@/lib/route";
 import { ANY } from "@/lib/tools";
 import { useWorkspace } from "@/lib/workspace";
@@ -102,7 +102,7 @@ function Slot({ item }: { item: Profile }) {
           onClick={add}
         >
           {doc ? (
-            <Paper file={doc.file} id={doc.id} width={56} alt="" turn={changed?.turn} className="max-h-18" />
+            <Paper file={doc.file} id={doc.id} width={56} alt="" turn={changed?.turn} crop={changed?.crop} className="max-h-18" />
           ) : (
             <span className="grid h-18 w-14 place-items-center rounded-paper bg-sunk">
               <Plus size={22} weight="bold" aria-hidden />
@@ -117,15 +117,18 @@ function Slot({ item }: { item: Profile }) {
               {doc.name}, {formatBytes(doc.size)}
             </p>
           )}
+          {doc && croppable && (
+            <p className="small">
+              {item.requirement.pixels?.kind === "exact" && !changed && !onPaper(item.kind) && "The edges will be trimmed to this shape. "}
+              <button type="button" className="link min-h-[44px]" aria-label={`Line up ${item.label}`} onClick={() => setCropping(true)}>
+                Line up
+              </button>
+            </p>
+          )}
         </div>
         {!doc && (
           <button type="button" className="btn btn-plain" onClick={add} aria-label={`Choose ${item.label}`}>
             Add
-          </button>
-        )}
-        {doc && croppable && (
-          <button type="button" className={`icon-btn ${changed ? "bg-sunk" : ""}`} aria-label={`Line up ${item.label}`} onClick={() => setCropping(true)}>
-            <CropIcon size={22} aria-hidden />
           </button>
         )}
         {doc && (

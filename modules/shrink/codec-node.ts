@@ -59,15 +59,19 @@ export const nodeCodec: ImageCodec = {
     const { turn, crop, width, height, retouch } = request;
     const upright = await sharp(source).autoOrient().flatten({ background: "#ffffff" }).toBuffer();
     const { data: turned, info } = await sharp(upright).rotate(turn).toBuffer({ resolveWithObject: true });
-    const left = Math.min(info.width - 1, Math.round(crop.x * info.width));
-    const top = Math.min(info.height - 1, Math.round(crop.y * info.height));
-    const { data } = await sharp(turned)
-      .extract({
-        left,
-        top,
-        width: Math.min(info.width - left, Math.max(1, Math.round(crop.width * info.width))),
-        height: Math.min(info.height - top, Math.max(1, Math.round(crop.height * info.height))),
-      })
+    // A crop may be larger than the picture, and then there is white round it.
+    const side = (start: number, length: number, of: number) => {
+      const from = Math.min(of - 1, Math.round(start * of));
+      const to = Math.max(from + 1, Math.round((start + length) * of));
+      return { from, to, before: Math.max(0, -from), after: Math.max(0, to - of) };
+    };
+    const x = side(crop.x, crop.width, info.width);
+    const y = side(crop.y, crop.height, info.height);
+    const roomy = await sharp(turned)
+      .extend({ left: x.before, right: x.after, top: y.before, bottom: y.after, background: "#ffffff" })
+      .toBuffer();
+    const { data } = await sharp(roomy)
+      .extract({ left: x.from + x.before, top: y.from + y.before, width: x.to - x.from, height: y.to - y.from })
       .resize(width, height, { fit: "fill" })
       .toColourspace("srgb")
       .ensureAlpha()

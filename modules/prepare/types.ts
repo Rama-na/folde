@@ -11,6 +11,11 @@ export interface Edit {
   crop?: Crop;
   /** Quarter turns clockwise, applied before the crop. */
   turn?: 0 | 90 | 180 | 270;
+  /**
+   * Nobody drew a crop, and none of this may be lost: writing on paper. If the form wants
+   * another shape, white goes round it where a photo would be trimmed.
+   */
+  whole?: boolean;
   /** Whiten the paper behind a signature. Never for a face. */
   clean?: boolean;
 }

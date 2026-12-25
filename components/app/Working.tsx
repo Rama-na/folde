@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useFit } from "@/lib/fit";
 import { go } from "@/lib/route";
 import { Progress } from "@/components/ui/Gauge";
@@ -13,20 +14,36 @@ export function Working() {
   const cut = current.lastIndexOf(": ");
   const name = cut > 0 ? current.slice(0, cut) : current;
   const stage = cut > 0 ? current.slice(cut + 2) : "opening it";
+  // One file has nothing to count but its own pages or pictures, so those are the figure.
+  const count = total === 1 ? /(\w+) (\d+) of (\d+)$/.exec(stage) : null;
+  const [at, of] = count ? [Number(count[2]), Number(count[3])] : [done, total];
+  const alone = total === 1 && !count;
   return (
     <>
       <JobBar title={asked?.title ?? "Working"} onBack={() => go("", { replace: true })} />
       <main className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-3xl flex-col justify-center px-5 pb-44 lg:min-h-[calc(100dvh-10rem)] lg:pb-10">
-        <p className="figure text-[8.5rem] lg:text-[13rem]" aria-hidden>
-          {done}
-          <span className="figure-unit text-soft">of {total}</span>
-        </p>
-        <div className="mt-8">
-          <Progress done={done} total={total} label={`${done} of ${total} files done`} />
-        </div>
+        {alone ? (
+          <p className="display text-6xl lg:text-8xl" aria-hidden>
+            Working
+          </p>
+        ) : (
+          <>
+            <p className="figure text-[8.5rem] lg:text-[13rem]" aria-hidden>
+              {at}
+              <span className="figure-unit text-soft">
+                of {of}
+                {count ? ` ${count[1]}s` : ""}
+              </span>
+            </p>
+            <div className="mt-8">
+              <Progress done={at} total={of} label={count ? `${count[1]} ${at} of ${of}` : `${done} of ${total} files done`} />
+            </div>
+          </>
+        )}
         <div className="mt-5 min-h-[5.5rem]" role="status">
           <p className="truncate text-lg font-semibold">{name || "Starting"}</p>
           <p className="text-soft first-letter:uppercase">{name ? stage : "Getting ready"}</p>
+          <Elapsed />
           {job.quiet && <p className="mt-3">Nothing has changed for a while. It may still finish.</p>}
         </div>
         <ActionBar note="This happens on your device. You can look at other screens while it works.">
@@ -43,6 +60,24 @@ export function Working() {
         </ActionBar>
       </main>
     </>
+  );
+}
+
+/** Something true that never stands still, for a file that takes a while. */
+function Elapsed() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const began = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - began) / 1000)), 1_000);
+    return () => clearInterval(timer);
+  }, []);
+  if (seconds < 3) return null;
+  const minutes = Math.floor(seconds / 60);
+  return (
+    <p className="text-soft" aria-hidden>
+      {minutes > 0 ? `${minutes} min ` : ""}
+      {seconds % 60} s so far
+    </p>
   );
 }
 

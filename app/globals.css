@@ -179,7 +179,7 @@ h1, h2, h3 { text-wrap: balance; }
 
   /* ------------------------------------------------------------------- tape */
   .tape {
-    --cell: 96px; --tick: var(--color-tape-ink);
+    --cell: 80px; --tick: var(--color-tape-ink);
     background: var(--color-tape); color: var(--color-tape-ink);
     overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding-left: 50%;
     scrollbar-width: none; overscroll-behavior-x: contain; cursor: grab; touch-action: pan-x;

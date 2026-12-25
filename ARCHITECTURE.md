@@ -1,240 +1,183 @@
-# ReadyPDF — architecture
+# ReadyPDF: architecture
 
-> Status: the free product is built and deployed. Accounts, billing and sending are
-> designed here and not yet built. Where something is a decision rather than a fact,
-> it says so.
+## The line that governs everything
 
-## The one line that governs everything
+**The free product cannot upload a document.** It is a folder of static files. There is no
+server behind it that could receive one, and the browser is told to refuse any connection that
+is not to the site itself. That is a property of the build, not a promise in a policy.
 
-**The free product never uploads a document, and that is not a policy — it is a
-property of the build.** The compression tool is a folder of static files on a CDN.
-There is no server behind it that *could* receive a document. That is worth more than
-any privacy policy, and the paid tier must not quietly take it away.
-
-So the system is two deployments, not one.
+Paying for something must not quietly take that away, so there are two deployments.
 
 ```
-  readypdf.app                      api.readypdf.app
-  ┌────────────────────────────┐    ┌──────────────────────────────┐
-  │ static assets, no server   │    │ Cloudflare Worker            │
-  │                            │    │                              │
-  │ marketing + the whole tool │    │ accounts  (D1)               │
-  │ compression in a Worker    │───▶│ billing   (merchant of rec.) │
-  │ on the user's own device   │    │ sending   (Gmail / Resend)   │
-  │                            │    │ staging   (R2, minutes)      │
-  │ works with the API down    │    │                              │
-  └────────────────────────────┘    └──────────────────────────────┘
-         free, no account                paid, account required
+  the site                               the API (api/)
+  static files on Cloudflare             a Cloudflare Worker
+  ┌──────────────────────────────┐       ┌─────────────────────────────┐
+  │ every tool, on the device    │ ────▶ │ sign-in, plans, counts  D1  │
+  │ works with no API at all     │       │ encrypted links         R2  │
+  └──────────────┬───────────────┘       │ payment events ◀── Paddle   │
+                 │                       └─────────────────────────────┘
+                 │ an email and its files, from the device
+                 ▼
+              Gmail
 ```
 
-The arrow is the only place documents cross a network, it exists only for the send
-feature, and the interface says so in that moment rather than in a policy.
+Two things leave a device, each only when asked, and each says so first on the screen where it
+happens:
 
-### Why not one app on OpenNext
+1. **An email sent through Gmail.** It goes from the browser straight to Google. It does not
+   pass through us.
+2. **A link.** The file is encrypted on the device and the ciphertext is stored until it
+   expires, 30 days at the most. The key is only in the link.
 
-Moving the whole thing to a server runtime would be simpler to operate and is the
-obvious thing to do. It is rejected because it costs the property above: the moment
-`/` is served by code, "we could not read your documents if we wanted to" becomes
-"we promise not to". It also couples the free tool's uptime to the billing system's,
-which is exactly backwards — the free tool is the one with users.
+With nothing configured, which is the default, neither of these exists in the build: no menu
+entry, no page, and no permission in the content policy. `lib/services.ts` is the one switch.
 
-A second reason, smaller but real: the first Cloudflare deploy of this project failed
-precisely because Wrangler detected Next.js, assumed a server, and installed OpenNext
-underneath us. `wrangler.jsonc` exists to stop that. Adopting OpenNext should be a
-decision, not a default.
+## The site
 
-## About the R2 bucket
+Next.js, exported to `out/`. React draws the screens and hashes in the address choose between
+them (`lib/route.ts`), so moving around never loads a page and never loses a file.
 
-The bucket named in passing — `snug-opennext-cache` — **is not storage you set up.**
-That name is what the OpenNext Cloudflare adapter creates for its own incremental
-cache, left over from the deploy attempt that failed. It holds build artefacts.
+| Where | What |
+|---|---|
+| `modules/` | everything that decides anything. No React |
+| `workers/` | three of them: fitting, tools, and drawing previews |
+| `lib/workspace.tsx` | this visit's documents, in memory. Closing the tab is what deletes them |
+| `lib/fit.tsx`, `lib/subject.tsx`, `lib/outbox.tsx` | the job, the tool, and the emails in progress |
+| `components/app/` | screens |
+| `components/ui/` | the tape, the figure, the gauge, paper, sheets |
 
-Do not put user documents in it. Create a separate bucket, `readypdf-outbox`, with a
-lifecycle rule that deletes objects after **1 hour**. The cache bucket can be deleted
-once it is confirmed nothing references it.
+**Stopping ends the worker** instead of asking it to stop, because a worker inside a large
+picture cannot hear a message until it has finished. If a worker dies, which on a phone means
+memory ran out, what had finished is kept, the file it died on is named, and a new worker
+carries on with the rest (`lib/worker-link.ts`).
 
-## What a paid account buys
+### Fitting
 
-The thing a free user cannot do on their own device is *send*. Everything else —
-compressing, splitting, merging, locking — already works without an account and
-should stay that way. Gating a feature that costs nothing to run would be charging
-for an artificial lock.
+`modules/shrink` climbs a ladder and stops at the first rung that fits: untouched, lossless,
+smaller pictures, and last, pages drawn as pictures with a visible warning. Every candidate is
+really made and really counted. `modules/pack` puts files into emails. `modules/split` divides a
+PDF that cannot travel alone. README has the details.
 
-| | Free | Paid |
-|---|---|---|
-| Compress, split, merge, organise, lock | yes, no account | yes |
-| Sends the emails for you | no | yes |
-| Remembers your limits and recipients | no | yes |
-| A record of what was sent and when | no | yes |
+`modules/prepare` handles forms with several rules at once: size, a minimum size, exact pixels
+and format. It returns a receipt with one measured line for each rule.
 
-That last row is the one a business actually pays for. Somebody filing documents on
-behalf of clients needs to answer "did we send it, when, and to whom" six months
-later, and nothing on their device will tell them.
+### Forms and their rules
 
-### Price
+`PORTALS` in `lib/presets.ts` holds each rule with the notice it came from, the date it was read,
+and whether the notice itself was opened or only quoted. The evidence is in
+`docs/BUILD_STATE.md`. A rule without an official source does not go in.
 
-One customer at **$99/month** is the known quantity. That is a business price, not a
-consumer one, which says the paid tier is for firms that send documents on behalf of
-other people — accountants, recruiters, law offices, visa consultants.
+### HEIC
 
-Proposed, and needing the owner's call:
+Safari can open an iPhone photo and other browsers cannot. There, the screen says so and says
+which setting on the phone avoids it. No decoder is shipped: every one available for a browser is
+built on libheif and libde265, which are LGPL, and this project takes permissive licences only.
 
-- **Free** — everything local, forever, no account.
-- **₹499/month** — sending, 200 emails a month, one user. The Indian solo
-  professional.
-- **$99/month** — sending, 2,000 emails a month, five users, a sent log that can be
-  exported. The known customer.
+### Offline and sharing
 
-Charging per *email sent* rather than per file matches the cost: a send costs us
-storage for minutes and one API call. Compression costs us nothing, so it is free and
-unmetered in every tier.
+The last step of the build (`scripts/finish-static.ts`) writes a service worker that knows the
+exact list of files in the build. Only those are ever stored. Pages come from the network when
+there is one, so a new version shows at once.
 
-## Sending
+Installed on Android, the app appears in the share menu. Shared files wait in the service
+worker's memory until the page takes them, and are never written down. If Android stops the
+worker in the seconds between, the files are gone and the page asks for them again.
 
-The user's question was whether a Google sign-in can mean we send the finished
-packages to an address they name, as however many emails it takes. Yes, and there are
-two routes with very different properties.
+### The content policy
 
-### Route A — send as the user, through Gmail
+`_headers` covers every response, including workers. Each page also gets a stricter one with
+fingerprints of its own inline scripts, because a static export cannot send a nonce.
+`connect-src` is `'self'` plus whatever was configured, and Paddle's script is allowed only on
+`/pay/`.
 
-With the `gmail.send` OAuth scope, the email goes **from their own Gmail account**.
-The attachments travel Google's pipe, not ours; the recipient sees a normal email
-from a person they know; it lands in the sent folder of the sender.
+### What the device remembers
 
-This is strictly better for deliverability and for privacy, and it is the one to
-build. Two things to know before committing:
+The theme and the last limit. Nothing else, and nothing from a document. `test:static` looks
+through every kind of browser storage after a job to check.
 
-- `gmail.send` is a **sensitive** scope, not a restricted one. It needs Google's
-  OAuth verification (expect **2 to 8 weeks**), but it does **not** need the CASA
-  Tier 2 security assessment that `gmail.modify` and `mail.google.com` require.
-  Asking for the narrowest scope is what keeps this affordable; widening it later is
-  expensive.
-- Until verification clears, the app is capped at **100 test users** and everyone
-  else sees an "unverified app" screen. Start verification early — it is the long
-  pole in this whole plan.
+## Sending through Gmail
 
-Gmail's own attachment ceiling is 25 MB, which is a limit the packer already models.
+`modules/mail`. The permission asked for is `gmail.send`, which can send and cannot read. It is
+asked for at the moment of sending, separately from signing in, and lasts an hour in memory.
 
-### Route B — send as ReadyPDF, through Resend
+Four things were learned by trying, and the code depends on all of them:
 
-A fallback for people who did not sign in with Google. The email comes from our
-domain, which means SPF, DKIM and DMARC on a verified sending domain, and a warm-up
-period before volume. Worse deliverability, and the recipient gets mail from a
-service they have never heard of carrying somebody's documents — which is exactly
-what a corporate filter is built to stop.
+- **The upload address cannot be used from a page.** Google's `/upload/` address answers without
+  the header that lets a page read the answer. The ordinary address can be read, and takes
+  the size needed.
+- **Chrome can send an email twice.** If a reused connection drops before the answer, it
+  repeats the whole request without telling the page. We proved it against a local server: two
+  emails arrived and the page saw one success. A streamed body cannot be repeated, so the
+  message is streamed wherever the browser can.
+- **An answer can be lost after the email has gone.** That email is marked *Not certain*. It is
+  never sent again until somebody has looked in their Sent folder and said it is missing.
+- Every message has a fixed `Message-ID`, so a repeat that somehow happens can be recognised.
 
-Build it second, and keep it clearly the lesser option in the interface.
+Each message is kept to 7 MB. Google's real ceiling for this address is higher, but it has not
+been measured with a real account (`GMAIL_SEND_MAX`).
 
-### How many emails
+Sending through a mail service of our own was considered and left out. It would mean documents
+passing through us, and strangers' documents arriving from an address nobody knows.
 
-The packer already answers this. `planBatches` produces N batches that each fit under
-the recipient's cap; sending is simply N emails, each subject-tagged `Part 01 of 03`,
-with `buildManifest` attached to the first so the recipient can check the set is
-complete. Nothing new is needed in the engine.
+## The API
 
-### The upload, and saying so
+`api/`, a Worker with Hono, Better Auth on D1, and R2. It is deployed on its own.
 
-A send is the only path that uploads. The sequence:
+| Route | For |
+|---|---|
+| `GET /v1/config` | what is switched on |
+| `/api/auth/*` | Google sign-in, or a code by email. No passwords |
+| `GET /v1/me`, `DELETE /v1/me`, `GET /v1/export` | the account, deleting it, and a copy of all of it |
+| `/v1/sends`, `/v1/sends.csv` | the sent log |
+| `/v1/billing/checkout`, `/portal`, `/events` | Paddle |
+| `/v1/team/*` | inviting, joining, leaving |
+| `/v1/links/*` | encrypted links |
 
-1. The browser finishes compressing. Files are in memory, nothing has left.
-2. The user presses Send and sees, **on that screen before anything moves**, exactly
-   what is about to be uploaded, where it goes, and that it is deleted within the
-   hour.
-3. The browser requests one presigned PUT per file and uploads straight to R2. The
-   bytes do not pass through the Worker.
-4. The Worker sends the mail, then deletes the objects. The lifecycle rule is the
-   backstop, not the mechanism.
+**What is stored** is in `api/migrations/0001_start.sql`, and the comments there matter. The sent
+log has counts, sizes, times and a note the person typed. It has **no column** for a recipient, a
+subject or a file name. Better Auth's own tables have columns for tokens, addresses and devices;
+`api/src/auth.ts` keeps those empty. Network addresses are held for an hour, to slow somebody
+guessing codes.
 
-## Data
+**Counting comes first.** The browser asks for a send before it sends, and the count is taken
+then. A person who edits the page can send without being counted, because the email goes from
+their browser to their own Gmail. The monthly allowance is therefore a fair-use number, not a
+lock, and nothing depends on it being one. Links are different: the server enforces every limit
+on those.
 
-Cloudflare D1 (SQLite). Four tables plus whatever Better Auth needs for sessions.
+**Billing** goes through an interface (`api/src/billing.ts`) with Paddle behind it, so another
+provider is one file. An event is checked against its signature, acted on once however many times
+it arrives, and ignored if something newer has already been heard. A failed payment does not cut
+anybody off while Paddle is still retrying. If billing is not configured, a free account
+gets Solo's allowance, so that an owner can use sending before selling it.
 
-```sql
--- Better Auth owns: user, session, account, verification
+**Links.** `modules/links/seal.ts` encrypts in pieces with AES-256-GCM, with the name inside. The
+key is after the `#`, which browsers do not send. Opening counts before the bytes are handed
+over, so "once" means once. A job every ten minutes deletes what has expired or been used up.
+Anybody with the link can open the file, and the screen says so.
 
-CREATE TABLE subscription (
-  id            TEXT PRIMARY KEY,
-  user_id       TEXT NOT NULL REFERENCES user(id),
-  plan          TEXT NOT NULL,          -- free | solo | team
-  status        TEXT NOT NULL,          -- trialing | active | past_due | cancelled
-  provider      TEXT NOT NULL,          -- paddle | razorpay
-  provider_ref  TEXT NOT NULL,
-  period_end    INTEGER NOT NULL,
-  created_at    INTEGER NOT NULL
-);
+## Prices
 
-CREATE TABLE send (
-  id            TEXT PRIMARY KEY,
-  user_id       TEXT NOT NULL REFERENCES user(id),
-  to_hash       TEXT NOT NULL,          -- sha256 of the recipient, never the address
-  parts         INTEGER NOT NULL,
-  files         INTEGER NOT NULL,
-  bytes         INTEGER NOT NULL,       -- measured, as everywhere else
-  route         TEXT NOT NULL,          -- gmail | resend
-  status        TEXT NOT NULL,
-  created_at    INTEGER NOT NULL
-);
-
-CREATE TABLE usage (
-  user_id       TEXT NOT NULL REFERENCES user(id),
-  month         TEXT NOT NULL,          -- YYYY-MM
-  emails        INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (user_id, month)
-);
-```
-
-**No filenames, no recipient addresses, no document content, ever.** The sent log
-answers "did we send it, when, how big, how many parts" without becoming a second
-copy of the customer's client list. If a customer needs the recipient shown back to
-them, that is a decision to revisit deliberately — not something to slip in because
-the column was handy.
-
-## Auth
-
-**Better Auth** (MIT) with the D1 adapter. Email and password, Google OAuth, and
-email verification. It runs on Workers, which most of the alternatives do not.
-
-The Google sign-in is doing double duty: it is the login, and — if the user grants
-the extra scope — it is the send route. Keep those two consents **separate**. Signing
-in should ask for identity only; the permission to send mail as you is asked for the
-first time you try to send, with the reason on screen. An app that asks to send email
-as you before you have used it reads as malware, and rightly.
+Free: everything on the device, for ever, with no account. Solo: ₹499 a month, 200 emails. Team:
+$99 a month, 2,000 emails, five people. `lib/plans.ts` has all of it. The rule: charge
+for what costs something to run, and never put a lock on something that runs on the
+customer's own device.
 
 ## Logging
 
-Workers observability is already enabled. Logs are structured JSON through
-`lib/log.ts`, and the module exists to make the wrong thing hard rather than to be a
-nicer `console.log`.
+`lib/log.ts`, used by the API. A line may hold sizes, counts, durations, outcomes and opaque ids.
+It may not hold a file name, an email address or any content. Cloudflare's automatic request logs
+are switched off for the API because they include addresses.
 
-The rule: **a log line may contain sizes, counts, durations, outcomes and opaque
-ids. It may not contain document bytes, a filename, or an email address.** Filenames
-are personal data in this product — `Aadhaar front.jpeg` and
-`offer-letter-infosys.pdf` both say something about somebody. Where a name is needed
-for support, log its extension and length.
+There is no analytics and no error reporting service.
 
-Levels are `debug` (dropped in production), `info` (the shape of a job), `warn` (a
-refusal the user saw), `error` (a thing we did not expect). Every line carries a
-`jobId` so one person's run can be followed without knowing who they are.
+## Tests
 
-## Build order
-
-1. **UI revamp.** No dependencies, the biggest visible return.
-2. **Legal pages.** Needed before a payment link can exist.
-3. **Start Google OAuth verification.** 2 to 8 weeks. Begin it before writing the
-   send code, not after.
-4. **Accounts.** Better Auth on D1. Sign in does nothing yet except exist.
-5. **Billing.** Merchant of record, webhook to `subscription`.
-6. **Sending.** Gmail route first, Resend second.
-7. **Sent log.** The thing the $99 customer is actually buying.
-
-## Decisions still open
-
-- **Payments.** An Indian company cannot bill a US customer $99/month recurring
-  through Stripe without a foreign entity, and Razorpay's recurring billing is built
-  for domestic cards. The usual answer for a solo founder is a **merchant of record**
-  — Paddle, Lemon Squeezy or Dodo — which takes a larger cut but becomes the seller
-  of record, handles VAT and GST, and needs no US entity. Recommended: start on a
-  merchant of record, add Razorpay for Indian customers when there are Indian
-  customers. This is the owner's call and it has tax consequences.
-- **Where the company is.** Terms, refunds and the GST position all depend on it.
-- **Whether the sent log shows recipients.** See the note under Data.
+| Command | Proves | Against |
+|---|---|---|
+| `npm test` | the engine, the arithmetic, the message format, encryption | real files |
+| `test:static`, `test:browser` | 26 journeys, phone and desktop | both builds, in Chromium |
+| `test:recovery` | cancelling, a worker dying, the policy, page weight | the static build |
+| `test:offline` | no connection, and sharing in | the static build |
+| `test:connected` | sending, signing in, links, teams, the API being down | the real API code, with **stand-ins** for Google and Paddle |
+| `npm test` in `api/` | every route, webhooks, limits, expiry | the real API bundle, in Miniflare |

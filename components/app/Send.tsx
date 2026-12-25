@@ -359,7 +359,7 @@ function Line({ letter, of, files, onSettle }: { letter: Letter; of: number; fil
       <p className="small mt-1 line-clamp-2 break-words text-soft">{files.join(", ")}</p>
       {state === "sending" && (
         <div role="progressbar" aria-label={`Email ${index}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} className="mt-3 h-3 overflow-hidden bg-sunk">
-          <div className="ruled h-full origin-left transition-transform duration-200" style={{ transform: `scaleX(${progress})` }} />
+          <div className="ruled h-full" style={{ clipPath: `inset(0 ${(1 - progress) * 100}% 0 0)` }} />
         </div>
       )}
       {reason && <p className="mt-2">{reason}</p>}

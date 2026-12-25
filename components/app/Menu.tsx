@@ -67,7 +67,8 @@ export function Menu({ onClose }: { onClose: () => void }) {
             </button>
           </li>
         )}
-        {PAGES.map(([href, label]) => (
+        {/* Nothing to refund where nothing is sold. The terms still lead to it. */}
+        {PAGES.filter(([href]) => services.payments || href !== "/legal/refunds/").map(([href, label]) => (
           <li key={href}>
             <Link href={href} className="row-btn font-semibold">
               <span className="flex-1">{label}</span>

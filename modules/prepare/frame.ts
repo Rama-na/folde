@@ -7,6 +7,9 @@ import type { Crop } from "./types";
  * On a phone that is easier than dragging the frame's corners with a thumb that covers
  * them. `zoom` 1 is the smallest the picture can be and still fill the frame, and the
  * centre is where the frame looks, both as fractions of the upright picture.
+ *
+ * Writing on paper may go smaller than that, down to `wholeZoom`, where all of it is in
+ * the frame with white round it. A face may not: a form wants a photo without borders.
  */
 export interface View {
   zoom: number;
@@ -28,17 +31,30 @@ export function cropFor(view: View, picture: Shape, aspect: number): Crop {
   const width = full.width / view.zoom;
   const height = full.height / view.zoom;
   return {
-    x: clamp(view.x - width / 2, 0, 1 - width),
-    y: clamp(view.y - height / 2, 0, 1 - height),
+    x: start(view.x, width),
+    y: start(view.y, height),
     width,
     height,
   };
 }
 
+/** Where the frame starts along one side. Longer than the picture, and it is centred. */
+const start = (centre: number, length: number): number => (length >= 1 ? (1 - length) / 2 : clamp(centre - length / 2, 0, 1 - length));
+
+/** The zoom at which nothing is cut off. */
+export function wholeZoom(picture: Shape, aspect: number): number {
+  const fills = cropFor({ zoom: 1, x: 0.5, y: 0.5 }, picture, aspect);
+  return Math.min(1, fills.width, fills.height);
+}
+
+/** All of a picture, inside a frame of the right shape, with room round it. */
+export const wholeCrop = (picture: Shape, aspect: number): Crop =>
+  cropFor({ zoom: wholeZoom(picture, aspect), x: 0.5, y: 0.5 }, picture, aspect);
+
 /** The view that shows a crop made earlier. */
 export function viewFor(crop: Crop, picture: Shape, aspect: number): View {
   const whole = cropFor({ zoom: 1, x: 0.5, y: 0.5 }, picture, aspect);
-  return { zoom: Math.max(1, whole.width / crop.width), x: crop.x + crop.width / 2, y: crop.y + crop.height / 2 };
+  return { zoom: whole.width / crop.width, x: crop.x + crop.width / 2, y: crop.y + crop.height / 2 };
 }
 
 /** Move by a distance measured in frame widths and heights, staying on the picture. */
@@ -46,8 +62,8 @@ export function moved(view: View, dx: number, dy: number, picture: Shape, aspect
   const crop = cropFor(view, picture, aspect);
   return {
     zoom: view.zoom,
-    x: clamp(view.x - dx * crop.width, crop.width / 2, 1 - crop.width / 2),
-    y: clamp(view.y - dy * crop.height, crop.height / 2, 1 - crop.height / 2),
+    x: start(view.x - dx * crop.width, crop.width) + crop.width / 2,
+    y: start(view.y - dy * crop.height, crop.height) + crop.height / 2,
   };
 }
 

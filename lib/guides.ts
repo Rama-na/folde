@@ -359,7 +359,7 @@ const jobGuides: readonly Guide[] = [
       },
       {
         heading: "When you only need a few pages",
-        text: ["Take out pages is quicker for a long document. Type the pages you want, such as 2-4, 9, and they are read back to you before anything is made."],
+        text: ["Keep some pages is quicker for a long document. Type the pages you want, such as 2-4, 9, and they are read back to you before anything is made."],
       },
       {
         heading: "What stays and what goes",

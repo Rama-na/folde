@@ -1,146 +1,122 @@
 # Deploying ReadyPDF
 
-## It does not need a server
+There are two deployments, and the first does not need the second.
 
-No API routes, nothing reads the environment at runtime, and every byte of work
-happens in the browser. `npm run build:static` produces a 3.5 MB folder of plain
-files, and `npm run test:static` drives that folder through the full journeys —
-the Web Worker, pdf.js loading its own nested worker, and the 42-file job at phone
-width — to prove it.
+1. **The site.** A folder of files. The whole free product.
+2. **The API.** Sign-in, plans, the sent log and links. Optional, in `api/`.
 
-So the right home is a CDN, not a container. That is cheaper, faster from India,
-and there is nothing running to keep patched.
+## 1. The site
 
-**Recommended: Cloudflare Workers static assets.** Free, unlimited bandwidth, and many Indian
-points of presence, which matters when the audience is mid-range Android on mobile
-data. A container host would run a Node process in one region to serve files that
-never change.
+It runs on Cloudflare Workers static assets, as the Worker `folde`, at
+folde.ramana-jp.workers.dev. `wrangler.jsonc` says where the files are and has no code in it on
+purpose. **Do not delete that file:** without it Wrangler assumes a Next.js server, installs an
+adapter, and the deploy fails.
 
-The container path still works and is documented below, because it is the sibling
-Thinnai repo's arrangement and there is value in consistency if you would rather
-keep one deployment story.
+**Fill in `lib/company.ts` first.** The legal pages have to say who operates the site, so a
+build on Cloudflare stops while any of the four lines is empty.
 
----
-
-## Cloudflare Workers
-
-`wrangler.jsonc` in the repo root does the work. It has no `main` field, only
-`assets`, which is how Wrangler is told to deploy a directory of files and run no
-code at all.
-
-**That file is also load-bearing for a second reason.** With no Wrangler config
-present, `wrangler deploy` inspects the project, detects Next.js, assumes a
-server-rendered app, and installs the OpenNext adapter. OpenNext then rebuilds with
-`npm run build` expecting `.next/standalone`, which a static export never produces,
-and the deploy dies on a missing `pages-manifest.json` — after a build that
-succeeded. If you ever see that error again, the config has gone missing or is not
-being found.
-
-**1. Merge to `main`.**
-
-```sh
-git checkout main
-git merge claude/practical-allen-7r7bss
-git push origin main
-```
-
-**2. Project settings** (Workers & Pages → your project → Settings → Build):
-
-| Field | Value |
+| Setting (Workers & Pages → folde → Settings → Build) | Value |
 |---|---|
 | Build command | `npm run build:static` |
 | Deploy command | `npx wrangler deploy` |
 | `NODE_VERSION` | `22` |
+| `NEXT_PUBLIC_SITE_URL` | the address people will use, when there is a domain |
 
-Leave the output directory alone. `wrangler.jsonc` points at `out/`, and a value in
-the dashboard will fight it.
+With only that, the site has no accounts, no sending and no plans, and shows no sign of them.
 
-There are no other environment variables for the free product.
+A push to the branch the project watches deploys. Cloudflare keeps earlier deployments and can go
+back to one from its dashboard.
 
-A build on Cloudflare stops while anything in `lib/company.ts` is empty, on purpose:
-the terms have to say who operates the site.
+**Check it on a phone, on mobile data.** Choose a real photo and a real scan, and see the number
+turn green. Then switch to flight mode and open it again.
 
-**3. Retry the deployment.** The build takes two or three minutes, mostly `npm ci`.
+**A domain:** folde → Settings → Domains & Routes → Add. Then change `NEXT_PUBLIC_SITE_URL`. A
+search turning up nothing is not clearance for the name: "ReadyPDF" is descriptive, which is the
+kind that is hardest to protect. Check the trade mark register before paying for one. The name is
+in `lib/brand.ts` only.
 
-**4. Custom domain.** Project → Settings → Domains & Routes → Add. If the domain is
-already on Cloudflare, DNS is automatic.
+## 2. Sending from Gmail
 
-**5. Check it on a phone**, on mobile data rather than wifi. Drop in a real photo
-and a real scan. The thing to confirm is that the worker runs and the number lands
-green — that is the whole product.
+This needs a Google client and nothing else. It can be switched on without the API.
 
-Every push to `main` redeploys.
+1. In the Google Cloud console, make a project and switch on the **Gmail API**.
+2. Set up the **consent screen**: External, with the name, support address, home page,
+   `/legal/privacy/` and `/legal/terms/`. Add the scope `gmail.send`.
+3. Make an **OAuth client**, type *Web application*. Authorised JavaScript origin: the site's
+   address. If the API will be used, add the redirect address
+   `<API address>/api/auth/callback/google`.
+4. Add `NEXT_PUBLIC_GOOGLE_CLIENT_ID` to the site's build settings and build again.
+5. Until Google verifies the app, only test users you name (100 at most) can use it, and they see a
+   warning. Verification needs a domain you own, the privacy page, and a short video of the
+   feature. It can take weeks. `gmail.send` is a *sensitive* scope and not a *restricted* one, so it does
+   not need the paid security assessment.
 
-### The name in the config
+**Try it with a real account before announcing it.** It has only been tested against a stand-in.
+Send one small email, then one of about 5 MB, and look at them where they arrive.
 
-`wrangler.jsonc` says `"name": "folde"`, matching the Worker on Cloudflare, which is
-what serves folde.ramana-jp.workers.dev. It is not the product name. That lives in
-`lib/brand.ts`, and changing one does not change the other. Renaming the Worker on
-Cloudflare without changing it here deploys a second Worker rather than updating the
-first.
+## 3. The API
 
-### If you would rather use Pages
-
-Pages is the older product and still works: create a Pages project, build command
-`npm run build:static`, output directory `out`, no deploy command. Wrangler is not
-involved, so `wrangler.jsonc` is ignored.
-
-## Railway, if you prefer one deployment story
-
-The `Dockerfile` builds the standalone Node target and is the same shape as
-Thinnai's.
-
-**1.** Railway → New Project → Deploy from GitHub repo → `Rama-na/folde`.
-
-**2.** Railway detects the `Dockerfile` and uses it. No build command to set.
-
-**3.** No environment variables are required. `APP_URL` is optional and only
-affects absolute URLs in metadata; on Railway, `RAILWAY_PUBLIC_DOMAIN` is picked
-up already.
-
-**4.** Settings → Networking → Generate Domain.
-
-**5.** Custom domain in the same panel, then a CNAME at the Railway host.
-
-Note the Dockerfile runs `npm run build`, which is the *static* target. For a
-container you want the server one, so either set `BUILD_TARGET=server` as a
-Railway build variable, or change the Dockerfile's build step to
-`npm run build:server`.
-
-**Not verified here.** The sandbox this was built in has the Docker CLI but no
-daemon, so the image was never actually built. What was verified is that
-`npm run build:server` succeeds and produces everything the Dockerfile copies:
-`.next/standalone/server.js`, `.next/static`, and `public/pdf.worker.min.mjs`.
-The container layer itself is unproven — build it once locally before trusting it.
-
----
-
-## Before you point a domain at it
-
-- **Clear the name, and know what kind of name it is.** "ReadyPDF" is *descriptive*,
-  which is the category that is hardest to register as a trademark and easiest to
-  collide with — a search turning up nothing significant is not clearance. Check the
-  register and the app stores in your jurisdiction before paying for a domain. It
-  also says PDF, while the product has handled JPEG and PNG from the start and a
-  passport photograph is half of what the portal case exists for. Neither is a reason
-  not to use it. The name lives in `lib/brand.ts` and `package.json` only, so a
-  rename stays cheap right up until it is printed on something.
-- **The repo is still called `folde`.** That is fine and costs nothing; the
-  deployed name comes from `lib/brand.ts`.
-- **Nothing collects anything.** No analytics, no accounts, no error reporting. If
-  you add any of those, the promise in the footer has to change with them.
-
-## Getting a release wrong
-
-Both hosts keep previous deployments and can roll back from their dashboard in
-one click. Cloudflare keeps every deployment; Railway keeps recent ones.
-
-Before any deploy that touches compression, delivery or batching:
+From `api/`, logged in with `npx wrangler login`:
 
 ```sh
-npm run test          # the engine and the arithmetic
-npm run build:static
-npm run test:static   # the real journeys, against what will actually ship
+npm install
+npx wrangler d1 create readypdf          # put the id it prints in wrangler.jsonc
+npx wrangler r2 bucket create readypdf-links
+npm run migrate
+npx wrangler secret put AUTH_SECRET      # a long random string: openssl rand -base64 32
+npm run deploy
 ```
 
-`npm run test:all` runs everything including the container target.
+Use a bucket of its own. `snug-opennext-cache` holds build files from an early deploy attempt and
+is not for documents. Add a lifecycle rule to `readypdf-links` that deletes anything older than 31
+days: the API already deletes on time, and this is for the day it is broken.
+
+In `wrangler.jsonc`, `SITE_URL` and `API_URL` must be the real addresses. **They have to share a
+domain** (`readypdf.example` and `api.readypdf.example`, or two Workers under the same
+`workers.dev` name), or browsers will not keep people signed in.
+
+Each secret switches something on. Leave one out and that thing does not appear.
+
+| Secrets | Switches on |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | sign in with Google (same client as above) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | sign in with a code by email. The sending domain has to be verified with Resend |
+| `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_PRICE_SOLO`, `PADDLE_PRICE_TEAM` | plans |
+
+Then add `NEXT_PUBLIC_API_URL` to the site's build settings and build again.
+
+**Until plans are switched on, everybody who signs in gets Solo's allowance for nothing.** That is
+for trying it out. Do not announce sign-in before paying works unless that is what you want.
+
+## 4. Paddle
+
+Start in the sandbox. `PADDLE_ENVIRONMENT` in `api/wrangler.jsonc` is `sandbox` until you change it
+to `production`.
+
+1. Two products with monthly prices: Solo ₹499 and Team $99. **They must match `lib/plans.ts`**,
+   which is what the site shows. Put their price ids in the two secrets.
+2. A notification destination: `<API address>/v1/billing/events`, with every `subscription.*`
+   event. Its secret is `PADDLE_WEBHOOK_SECRET`.
+3. Checkout → default payment link: `<site address>/pay/`.
+4. A client-side token, as `NEXT_PUBLIC_PADDLE_TOKEN` in the site's build settings.
+
+Buy both plans in the sandbox, change between them, and cancel. **This has only been tested
+against a stand-in:** Paddle could not be reached from where it was built, so the payment window
+itself, and the addresses the content policy allows for it (`lib/services.ts`), have not been seen
+working.
+
+## Before any release
+
+```sh
+npm run test:all
+(cd api && npm test)
+npm run build:connected && npm run test:connected   # if anything in sections 2 to 4 is on
+```
+
+CI runs all of it on every push.
+
+## As a container
+
+`Dockerfile` builds the server version, for hosts that want one. It is the same product and needs
+no settings. The image itself has never been built: there was no Docker daemon where it was
+written. `npm run build:server` and the 26 journeys against it do pass.

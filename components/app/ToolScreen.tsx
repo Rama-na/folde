@@ -135,7 +135,7 @@ export function ToolScreen({
   const waiting = ((): string | null => {
     if (reading) return "Reading the files.";
     if (good.length < least) return tool.id === "merge" ? "Add at least two files to join." : null;
-    if (tool.id === "extract" && taken.length === 0) return "Pick the pages you want.";
+    if (tool.id === "extract" && taken.length === 0) return "Pick the pages to keep. The rest are left out.";
     if (tool.id === "organise" && arranged.length === 0) return "Every page is gone. Keep at least one.";
     if (tool.id === "organise" && unchanged) return "Hold a page to move it. Press one to turn or remove it.";
     if (tool.id === "protect" && password.length < 4) return "Use at least 4 characters.";
@@ -178,7 +178,7 @@ export function ToolScreen({
             <div className="lg:mt-8">
               <ActionBar note={waiting}>
                 <button type="button" className="btn btn-go btn-big w-full" disabled={blocked} onClick={start}>
-                  {tool.id === "extract" && taken.length > 0 ? `Take out ${taken.length} ${taken.length === 1 ? "page" : "pages"}` : tool.action}
+                  {tool.id === "extract" && taken.length > 0 ? `Keep ${taken.length} ${taken.length === 1 ? "page" : "pages"}` : tool.action}
                 </button>
               </ActionBar>
             </div>

@@ -98,7 +98,7 @@ function Rules({ portal }: { portal: Portal }) {
           </span>
         ))}
         . {quoted && "The site would not open from where this was checked, so the figures come from a copy of the notice in search results. "}
-        Rules change between exams. If your own notice says something else, follow the notice, and set its figures under Set exact rules.{" "}
+        Rules change between exams. If your own notice says something else, follow the notice, and type its figures in on the first screen.{" "}
         {BRAND.name} is not connected with any exam body.
       </p>
     </section>

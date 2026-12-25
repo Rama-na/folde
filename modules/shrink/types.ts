@@ -50,7 +50,10 @@ export interface ImageSize {
   height: number;
 }
 
-/** Turn, then crop, then resize. The crop is in fractions of the turned picture. */
+/**
+ * Turn, then crop, then resize. The crop is in fractions of the turned picture, and
+ * where it reaches past the edge there is white.
+ */
 export interface PrepareRequest {
   sourceType: string;
   turn: 0 | 90 | 180 | 270;

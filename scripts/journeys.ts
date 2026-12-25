@@ -82,7 +82,8 @@ const refused: Journey = async (browser, origin, t) => {
   await app.choose(fixture("text.pdf"), fixture("photo-small.jpg"), fixture("corrupt.pdf"));
   await app.limit(6, "KB");
   await app.fit();
-  t.check("what does not fit is named first", await app.sees(/2 files do not fit/), (await app.text()).slice(0, 300));
+  t.check("what does not fit is named first", await app.sees("1 file does not fit") && /1 file does not fit\s+text\.pdf/.test(await app.text()), (await app.text()).slice(0, 300));
+  t.check("and what could not be opened is not called too big", /1 file could not be opened\s+corrupt\.pdf/.test(await app.text()), (await app.text()).slice(0, 500));
   t.check("with the smallest size it does reach", /text\.pdf[\s\S]*smallest this file goes is [\d.]+ KB/.test(await app.text()), (await app.text()).slice(0, 400));
   t.check("a damaged file is called damaged", await app.sees(/may be damaged/));
   t.check("a form is never handed pieces of a document", !(await app.sees(/divided/, 300)));
@@ -94,7 +95,7 @@ const refused: Journey = async (browser, origin, t) => {
 
 const exactRules: Journey = async (browser, origin, t) => {
   const app = await App.open(browser, origin, t, PHONE);
-  await app.press("Set exact rules");
+  await app.press("type your form's rules");
   await app.sound("the rules sheet");
   await app.page.getByLabel("Largest size").fill("50");
   await app.page.getByLabel(/^Smallest size/).fill("60");
@@ -160,6 +161,11 @@ const application = (options: BrowserContextOptions): Journey => async (browser,
     const { width, height, format } = await sharp(file.bytes).metadata();
     const pixels = rule.pixels?.kind === "exact" ? rule.pixels : null;
     t.check(`${id} is a JPG of exactly ${pixels?.width} x ${pixels?.height}`, format === "jpeg" && width === pixels?.width && height === pixels?.height, `${format} ${width}x${height}`);
+    if (id === "ibps-signature") {
+      const { data, info } = await sharp(file.bytes).greyscale().raw().toBuffer({ resolveWithObject: true });
+      const inked = (from: number, to: number): boolean => data.some((v, i) => v < 110 && i % info.width >= from && i % info.width < to);
+      t.check("the whole signature is in it, with paper at both ends", !inked(0, 3) && !inked(info.width - 3, info.width) && inked(0, info.width * 0.15) && inked(info.width * 0.85, info.width));
+    }
     t.check(`${id} is called a JPG`, /\.jpe?g$/.test(file.name), file.name);
   }
   await app.close();
@@ -349,13 +355,13 @@ async function hold(page: Page, from: string, to: string): Promise<void> {
 
 const takeOut: Journey = async (browser, origin, t) => {
   const app = await App.open(browser, origin, t, PHONE);
-  await app.tool(/^Take out pages/, fixture("text.pdf"));
+  await app.tool(/^Keep some pages/, fixture("text.pdf"));
   await app.page.getByLabel("Which pages").fill("2-4");
   t.check("the range is read back before anything is done", await app.sees("3 pages: 2, 3, 4"));
   await app.page.getByRole("button", { name: "Page 6", exact: true }).click();
   t.check("pressing a page adds it to the range", (await app.page.getByLabel("Which pages").inputValue()) === "2-4, 6");
   await app.sound("choosing pages");
-  await app.press("Take out 4 pages");
+  await app.press("Keep 4 pages");
   await app.finished();
   t.check("exactly those pages come out", (await pagesIn((await app.save()).bytes)) === 4);
 
@@ -564,10 +570,11 @@ const words: Journey = async (browser, origin, t) => {
   const app = await App.open(browser, origin, t, PHONE);
   await app.press("Menu");
   await app.page.getByRole("dialog", { name: "Menu" }).waitFor();
-  for (const label of ["Privacy", "Terms", "Refunds"]) t.check(`${label} can be reached from the menu`, await app.page.getByRole("link", { name: label }).isVisible());
+  for (const label of ["Privacy", "Terms"]) t.check(`${label} can be reached from the menu`, await app.page.getByRole("link", { name: label }).isVisible());
   for (const [path, heading] of [["/legal/privacy/", "Privacy"], ["/legal/terms/", "Terms of use"], ["/legal/refunds/", "Refunds and cancelling"]] as const) {
     await app.page.goto(origin + path);
     t.check(`${path} opens`, await app.page.getByRole("heading", { name: heading, level: 1 }).isVisible());
+    if (path === "/legal/terms/") t.check("the terms lead to refunds", await app.page.getByRole("link", { name: "Refunds" }).first().isVisible());
     await app.sound(path);
   }
   await app.close();

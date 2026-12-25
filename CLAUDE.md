@@ -12,25 +12,23 @@ Two shapes of the same job:
 - **Email attachments** — a pile of documents that has to reach someone whose mail
   system caps attachments at 5 MB.
 
-There are tools alongside it now — merge, reorder, rotate, delete, extract pages,
-images in both directions, lock and unlock — and the difference between this and a
-general PDF tools site is structural rather than a matter of taste.
+There are tools alongside it: join, arrange, take out pages, photos and PDFs in both
+directions, PDF to Word, passwords. The difference between this and a general PDF tools
+site is structural rather than a matter of taste.
 
-**Files first, tools second.** Every site in this category asks you to pick a tool and
-then upload, which is why their front pages are walls of twenty-four identical tiles:
-with no files in hand, the only honest thing to show is everything. Here the files
-arrive first and `modules/tools/offer.ts` returns only what applies to them. Six PDFs
-can be merged; one page cannot be split; a folder of photographs is not going to be
-unlocked. Nothing is hidden behind cleverness, only behind not applying.
+**The limit is the front door.** The first screen is the limit and a button for choosing
+files. Once there are files, `modules/tools/offer.ts` returns only the tools that apply to
+them, as a list under the limit. Six PDFs can be joined; one page cannot be split. If a
+change would put a tool above the limit, or turn that list into a grid of tiles, it does
+not belong here.
 
-**The size limit stays the front door.** The target picker is on screen the moment
-files land, and the tools sit underneath it in a quieter list. If a change would put a
-tool above the size picker, or turn that list into a grid, it does not belong here.
+**Somebody who came for a tool finds it in one tap.** The Tools tab is one short grouped
+list, and choosing from it opens the file picker straight away. It is a list of what works.
+It never grows a "coming soon".
 
-Still not here, and not by accident: an editor, signing, annotation. Those need a
-rendering and hit-testing surface nobody can use on a phone. PDF→Word is researched
-rather than refused — see the note in README; the honest browser version is a text
-draft, and real layout fidelity needs a server.
+Still not here, and not by accident: a text editor, annotation, binding signatures, OCR.
+
+Read `DESIGN.md` before changing a screen and `ARCHITECTURE.md` before adding a connection.
 
 ## Correctness rules
 
@@ -38,6 +36,8 @@ These are the product. Breaking one is a bug even if the UI looks fine.
 
 - **Never compress a file that already meets the target.** Emit the original bytes
   untouched. Re-encoding a 40 KB file to hit a 200 KB cap destroys quality for nothing.
+  One exception: where and when a photo was taken, and on what, is cut out of the file. The
+  picture itself is copied byte for byte.
 - **Never report an estimated output size.** Measure the real bytes of the real output
   and assert `≤ target` before showing a number. Estimates are how users discover at
   the portal that the file was never small enough.
@@ -68,6 +68,11 @@ These are the product. Breaking one is a bug even if the UI looks fine.
   write a file whose extension does not match it. Use `detectType` in
   `lib/file-type.ts`; sending a photograph to the PDF parser tells its owner their
   file is damaged when it is perfectly fine.
+- **A form's rule needs an official source.** `PORTALS` in `lib/presets.ts` carries the notice
+  and the date it was read. No notice, no rule.
+- **An email with no answer is neither sent nor failed.** It is *Not certain*, and it is never
+  sent again until a person has looked. Never retry one automatically. See
+  `modules/mail/gmail.ts` for how a browser can send one twice by itself.
 - **Images always come out as JPEG, and their name changes to match.** Portals
   specify JPEG. A converted file that kept `.png` gets rejected at the upload form.
 - **Never upscale an image, and never cross the pixel floor.** A form that caps a
@@ -79,11 +84,18 @@ These are the product. Breaking one is a bug even if the UI looks fine.
 
 ## Privacy
 
-- Browser-side by default. Nothing leaves the device unless the user chose a feature
-  that requires it (sending via ReadyPDF, share links, or a file too large for device RAM).
+- Everything runs on the device. Documents leave it in two cases, each chosen by the person:
+  an email sent through their own Gmail, which goes from the browser straight to Google, and a
+  link, which is encrypted on the device first and whose key we never receive.
 - **Never upload document contents without the UI saying so, in that moment.** Not in a
-  privacy policy — on the screen, before it happens.
-- No account required to do the work.
+  privacy policy: on the screen, before it happens.
+- The API never receives a file name, a recipient, a subject or readable content. There is no
+  column for them, and none may be added.
+- What a build is not configured for does not exist in it: no control, no page, and no
+  permission in the content policy (`lib/services.ts`). The free tool must work with the API
+  down.
+- No analytics, trackers or error-reporting services.
+- No account is needed for anything that runs on the device.
 
 ## Architecture
 
@@ -94,9 +106,14 @@ These are the product. Breaking one is a bug even if the UI looks fine.
   responsive with 40+ files queued.
 - `lib/presets.ts` is the single source of truth for every size target. Do not hardcode
   a byte number anywhere else.
+- `api/` is a separate deployment with its own packages. The site may not import from it, and
+  has to build without its packages installed.
+- The main thread must not import `@/modules/tools` or `@/modules/prepare/index.ts`. They pull
+  the PDF library into the first load, and `test:recovery` measures that.
 - `lib/brand.ts` holds the product name. Do not type "ReadyPDF" into copy.
 - Licensing: this project uses **permissively licensed** libraries only
-  (`@cantoo/pdf-lib` MIT, `pdfjs-dist` Apache-2.0, `fflate` MIT, `sharp` Apache-2.0).
+  (`@cantoo/pdf-lib` MIT, `pdfjs-dist` Apache-2.0, `fflate` MIT, `docx` MIT, `sharp` Apache-2.0).
+  LGPL is not permissive, which is why there is no HEIC decoder.
   Ghostscript and MuPDF are AGPL — do not add either, in any form including WASM,
   without an explicit decision from the owner to buy a commercial licence from
   Artifex. MPL-2.0 (LibreOffice and its WASM builds) is file-level copyleft rather
@@ -116,6 +133,10 @@ These are the product. Breaking one is a bug even if the UI looks fine.
   produces a plausible file that is wrong.
 - The shrink tests run the committed fixture corpus in `tests/fixtures/` against every
   preset, and assert the target was met or honestly refused.
+- Browser journeys are in `scripts/journeys.ts` and drive the page through `scripts/drive.ts`. A
+  redesign changes the driver, not what is proved.
+- Sending, signing in, links and paying are tested against stand-ins (`scripts/fake-services.ts`,
+  `api/test/fake.ts`). Say so when reporting on them.
 
 ## Quality
 
@@ -124,7 +145,7 @@ These are the product. Breaking one is a bug even if the UI looks fine.
   of memory on file 38 of 42 is a normal case, not an edge case.
 - **Every visible control is at least 44px tall.** Enforced by the pile scenario in
   `test:browser`, because it found 43 that were not.
-- Nothing is persisted. A job in flight arms a `beforeunload` warning; that is the
+- Nothing is persisted except the theme and the last limit. A job in flight arms a `beforeunload` warning; that is the
   whole mitigation, and it is deliberate — browser storage on a shared or family
   device is the wrong place for someone's Aadhaar.
 - Always show a real file size before download.

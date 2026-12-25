@@ -140,6 +140,9 @@ export interface Source {
   evidence: "read" | "quoted";
 }
 
+/** Ink on paper. None of it may be cut off, and the paper may be made whiter. */
+export const onPaper = (kind: ItemKind | undefined): boolean => kind === "signature" || kind === "thumb" || kind === "handwriting";
+
 export interface Profile {
   id: string;
   kind: ItemKind;

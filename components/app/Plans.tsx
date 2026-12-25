@@ -57,6 +57,7 @@ export function Plans({ current }: { current: string }) {
 
   return (
     <div>
+      {account.state === "out" && <p className="mb-3 font-semibold">Sign in first, then choose one of these.</p>}
       <ul className="grid gap-3 sm:grid-cols-2">
         {PAID.map((plan) => (
           <li key={plan.id} className="flex flex-col rounded-control p-5 shadow-[inset_0_0_0_1.5px_var(--color-line)]">

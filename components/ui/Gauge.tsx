@@ -19,8 +19,13 @@ export function Gauge({
   ok: boolean;
   compact?: boolean;
 }) {
-  const share = Math.min(1.06, size / limit);
+  // Too big, and the bar is the file with the limit marked on it, so eight times over
+  // looks like eight times over.
+  const over = size > limit;
+  const mark = over ? Math.max(3, (88 * limit) / size) : 88;
+  const share = over ? 88 / mark : size / limit;
   const began = Math.min(2.4, original / limit);
+  const times = size / limit;
   return (
     <div
       className="relative"
@@ -28,10 +33,10 @@ export function Gauge({
       aria-label={`${formatBytes(size)} of a ${formatBytes(limit)} limit`}
     >
       <div className={`relative overflow-hidden ${compact ? "h-3" : "h-14"}`}>
-        <div className="absolute inset-y-0 left-0 w-[88%]">
-          <div className={`absolute inset-0 ${compact ? "bg-tape" : "ruled"}`} />
+        <div className="absolute inset-y-0 left-0" style={{ width: `${mark}%` }}>
+          <div className={`absolute inset-0 ${compact || mark < 40 ? "bg-tape" : "ruled"}`} />
         </div>
-        <div className="absolute inset-y-0 left-0 w-[88%]">
+        <div className="absolute inset-y-0 left-0" style={{ width: `${mark}%` }}>
           <div
             className={`absolute bottom-0 left-0 ${compact ? "h-[6px]" : "h-4"} ${ok ? "bg-pass-bar" : "bg-miss-bar"} reel-in origin-left`}
             style={
@@ -42,11 +47,17 @@ export function Gauge({
             }
           />
         </div>
-        <div className={`absolute inset-y-0 left-[88%] bg-ink ${compact ? "w-[3px]" : "w-[5px]"}`} />
+        <div className={`absolute inset-y-0 bg-ink ${compact ? "w-[3px]" : "w-[5px]"}`} style={{ left: `${mark}%` }} />
       </div>
       {!compact && (
         <div className="small mt-1.5 flex text-soft">
-          <span className="w-[88%] text-right">{formatBytes(limit)} limit</span>
+          {over ? (
+            <span>
+              The limit is {formatBytes(limit)}.{times >= 1.5 && ` This is ${times >= 3 ? Math.round(times) : times.toFixed(1)} times that.`}
+            </span>
+          ) : (
+            <span className="w-[88%] text-right">{formatBytes(limit)} limit</span>
+          )}
         </div>
       )}
     </div>

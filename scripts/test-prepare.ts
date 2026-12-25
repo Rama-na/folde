@@ -4,6 +4,7 @@
  * What comes out is opened with sharp and pdf-lib, not with the code under test, and
  * measured again here.
  */
+import { cropFor, viewFor, wholeZoom } from "@/modules/prepare/frame";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -82,7 +83,7 @@ async function main(): Promise<void> {
     const rule: Requirement = { format: "jpeg", minBytes: kbMin(30), maxBytes: kbMax(49), pixels: { kind: "exact", width: 140, height: 60 } };
     const result = await meetRequirement(signature, rule, {}, options);
     check("a tiny picture is brought up to the minimum", result.ok && result.size >= 30 * 1024, `${result.size}`);
-    check("and says that it was", result.notes.some((note) => /blank filler/.test(note)), result.notes.join(" "));
+    check("and says that it was", result.notes.some((note) => /empty space/.test(note)), result.notes.join(" "));
     const before = await meetRequirement(signature, { ...rule, minBytes: undefined }, {}, options);
     const [a, b] = await Promise.all([before.bytes, result.bytes].map((x) => sharp(x).raw().toBuffer()));
     check("the picture itself is identical", a.equals(b));
@@ -138,6 +139,41 @@ async function main(): Promise<void> {
     check("a quarter turn puts the left side on top", turned[0] > 180 && turned[2] < 40, turned.join());
     const both = await colour({ turn: 90, crop: { x: 0, y: 0.5, width: 1, height: 0.5 } });
     check("and the crop is made after the turn", both[2] > 180 && both[0] < 40, both.join());
+  }
+
+  section("writing that is not the shape the form wants");
+  {
+    // Ink at both ends and nothing between, on paper three times as wide as it is tall.
+    const ink = { create: { width: 40, height: 200, channels: 3 as const, background: "#101010" } };
+    const wide = new Uint8Array(
+      await sharp({ create: { width: 1200, height: 400, channels: 3, background: "#ffffff" } })
+        .composite([{ input: ink, left: 10, top: 100 }, { input: ink, left: 1150, top: 100 }])
+        .jpeg({ quality: 95 })
+        .toBuffer(),
+    );
+    const ends = async (bytes: Uint8Array): Promise<number> => {
+      const { data, info } = await sharp(bytes).greyscale().raw().toBuffer({ resolveWithObject: true });
+      const dark = (from: number, to: number): boolean => data.some((v, i) => v < 90 && i % info.width >= from && i % info.width < to);
+      return Number(dark(0, info.width * 0.1)) + Number(dark(info.width * 0.9, info.width));
+    };
+    const ibps: Requirement = { format: "jpeg", minBytes: kbMin(10), maxBytes: kbMax(20), pixels: { kind: "exact", width: 140, height: 60 } };
+    const trimmed = await meetRequirement(wide, ibps, {}, options);
+    check("trimmed like a photo, both ends of it are lost", (await ends(trimmed.bytes)) === 0);
+    const all = await meetRequirement(wide, ibps, { whole: true }, options);
+    check("kept whole, both ends are there and every rule is still met", all.ok && (await ends(all.bytes)) === 2, all.shortfall ?? `${await ends(all.bytes)} ends`);
+    check("and it says white was left round it", all.notes.some((note) => /nothing was cut off/.test(note)), all.notes.join(" "));
+    const upsc: Requirement = { format: "jpeg", maxBytes: kbMax(100), pixels: { kind: "range", minWidth: 350, maxWidth: 500, minHeight: 350, maxHeight: 500 } };
+    const square = await meetRequirement(wide, upsc, { whole: true }, options);
+    check("a form with a range of sizes gets all of it too", square.ok && (await ends(square.bytes)) === 2, square.shortfall ?? "");
+    const free = await meetRequirement(wide, { format: "jpeg", maxBytes: kbMax(5) }, { whole: true }, options);
+    const shape = await sharp(free.bytes).metadata();
+    check("and a form that names no shape gets its own shape back", Math.abs(shape.width! / shape.height! - 3) < 0.05, `${shape.width} x ${shape.height}`);
+
+    const view = { zoom: wholeZoom({ width: 1200, height: 400 }, 140 / 60), x: 0.2, y: 0.9 };
+    const crop = cropFor(view, { width: 1200, height: 400 }, 140 / 60);
+    check("drawn as small as it goes, the frame holds all of it and is centred", crop.width >= 0.999 && crop.height > 1.2 && Math.abs(crop.y + (crop.height - 1) / 2) < 1e-9, JSON.stringify(crop));
+    const back = viewFor(crop, { width: 1200, height: 400 }, 140 / 60);
+    check("and opening it again shows the same thing", Math.abs(back.zoom - view.zoom) < 1e-9);
   }
 
   section("cleaning up a signature");

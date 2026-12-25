@@ -16,6 +16,7 @@ import { imagesToPdf } from "@/modules/tools/images";
 import { open } from "@/modules/tools/pages";
 import { checkAgainst, describePixels } from "./check";
 import { whitenPaper } from "./clean";
+import { aspectFor, wholeCrop } from "./frame";
 import { padJpeg, padPdf } from "./pad";
 import type { Check, Crop, Edit } from "./types";
 
@@ -142,7 +143,7 @@ async function pageAsPicture(source: Uint8Array, rule: Requirement, edit: Edit, 
   if (opened.pages > 1) {
     return refuse(
       source,
-      `The form wants a picture, and this PDF has ${opened.pages} pages. Take out the page you need, then add that.`,
+      `The form wants a picture, and this PDF has ${opened.pages} pages. Use Keep some pages to get the one you need, then add that.`,
     );
   }
   if (!options.renderPages) return refuse(source, "The form wants a picture (JPG), and this is a PDF.");
@@ -195,7 +196,7 @@ async function pictureWithin(
 
   const turn = edit.turn ?? 0;
   const turned = turn % 180 === 0 ? natural : { width: natural.height, height: natural.width };
-  const crop = fitCrop(edit.crop ?? WHOLE, turned, rule.pixels);
+  const crop = edit.whole && !edit.crop ? roomFor(turned, rule.pixels) : fitCrop(edit.crop ?? WHOLE, turned, rule.pixels);
   const region = {
     width: Math.max(1, Math.round(crop.width * turned.width)),
     height: Math.max(1, Math.round(crop.height * turned.height)),
@@ -204,7 +205,8 @@ async function pictureWithin(
   if (typeof sizes === "string") return refuse(source, sizes);
 
   const notes: string[] = [];
-  if (!sameShape(crop, edit.crop ?? WHOLE)) notes.push("The edges were trimmed evenly to match the shape the form asks for.");
+  if (crop.width > 1.005 || crop.height > 1.005) notes.push("White space was left round it to make the shape the form asks for, so nothing was cut off.");
+  else if (!sameShape(crop, edit.crop ?? WHOLE)) notes.push("The edges were trimmed evenly to match the shape the form asks for.");
   if (edit.clean) notes.push("The paper behind the ink was made white. The ink was not redrawn.");
 
   options.onStage?.("fitting the picture");
@@ -334,6 +336,19 @@ export function fitCrop(crop: Crop, picture: { width: number; height: number }, 
   return { ...crop, y: crop.y + (crop.height - kept) / 2, height: kept };
 }
 
+/** All of it, with white round it only if the form would refuse its own shape. */
+function roomFor(picture: { width: number; height: number }, rule: PixelRule | undefined): Crop {
+  const aspect = aspectFor(rule);
+  if (aspect === null) return WHOLE;
+  if (rule?.kind === "range") {
+    const own = picture.width / picture.height;
+    const widest = (rule.maxWidth ?? Infinity) / (rule.minHeight ?? 1);
+    const tallest = (rule.minWidth ?? 1) / (rule.maxHeight ?? Infinity);
+    if (own <= widest && own >= tallest) return WHOLE;
+  }
+  return wholeCrop(picture, aspect);
+}
+
 const sameShape = (a: Crop, b: Crop): boolean =>
   Math.abs(a.width - b.width) < 0.005 && Math.abs(a.height - b.height) < 0.005;
 
@@ -350,4 +365,4 @@ function filled(made: Made, rule: Requirement): Made {
 }
 
 const fillerNote = (added: number, min: number, what: string): string =>
-  `${formatBytes(added)} of blank filler was added to reach the ${formatMinimum(min)} minimum. ${what} unchanged.`;
+  `The form wants at least ${formatMinimum(min)}, so ${formatBytes(added)} of empty space was added inside the file. ${what} exactly the same.`;

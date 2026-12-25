@@ -115,7 +115,7 @@ export function offeredTools(files: readonly AnalysedFile[]): Offer[] {
       label: "Arrange pages",
       detail: `Move, turn or remove any of the ${pages} pages.`,
     });
-    offers.push({ id: "extract", label: "Take out pages", detail: "Keep the ones you pick as a new PDF." });
+    offers.push({ id: "extract", label: "Keep some pages", detail: "A new PDF of only the pages you pick." });
   }
 
   if (readable.length === 1) {

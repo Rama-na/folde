@@ -134,11 +134,9 @@ function LimitCard({ limit }: { limit: number }) {
         >
           <Figure bytes={limit} className="[--max:5.5rem] lg:[--max:7.5rem]" />
         </button>
-        {!mail && (
-          <button type="button" className="link min-h-[44px] flex-none text-right" onClick={() => setExact(true)}>
-            {rule ? "Change rules" : "Exact rules"}
-          </button>
-        )}
+        <button type="button" className="link min-h-[44px] flex-none text-right" onClick={() => setExact(true)}>
+          {mail ? "Type a limit" : rule ? "Change the rules" : "Type the rules"}
+        </button>
       </div>
       <div className="-mx-5 lg:mx-0">
         <Tape
@@ -177,7 +175,7 @@ function FileRow({ doc, limit, onRemove }: { doc: Doc; limit: number | null; onR
         ? "Cannot be opened, it may be damaged"
       : [
           fact?.pages && fact.pages > 1 ? `${fact.pages} pages` : null,
-          limit === null ? null : fact?.kind === "png" || fact?.kind === "heic" ? "becomes a JPG" : doc.size <= limit ? "small enough already" : "over the limit",
+          limit === null ? null : fact?.kind === "png" || fact?.kind === "heic" ? "will become a JPG, as forms ask" : doc.size <= limit ? "small enough already" : "over the limit",
         ]
           .filter(Boolean)
           .join(", ");
@@ -186,7 +184,7 @@ function FileRow({ doc, limit, onRemove }: { doc: Doc; limit: number | null; onR
     <li className="flex items-center gap-2 py-3">
       <button type="button" className="flex min-w-0 flex-1 items-center gap-4 text-left" onClick={() => setLooking(true)} aria-label={`Look at ${doc.name}`}>
         <span className="grid h-16 w-13 flex-none place-items-center">
-          <Paper file={doc.file} id={doc.id} width={picture ? 52 : 46} alt="" locked={fact?.locked} turn={changed?.turn} className="max-h-16" />
+          <Paper file={doc.file} id={doc.id} width={picture ? 52 : 46} alt="" locked={fact?.locked} turn={changed?.turn} crop={changed?.crop} className="max-h-16" />
         </span>
         <span className="min-w-0">
           <span className="block truncate font-semibold">{doc.name}</span>

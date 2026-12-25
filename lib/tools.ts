@@ -49,13 +49,13 @@ export const TOOLS: Record<Tool["id"], Tool> = {
   },
   extract: {
     id: "extract",
-    label: "Take out pages",
-    detail: "Keep the pages you pick",
-    title: "Take out pages",
-    action: "Take them out",
+    label: "Keep some pages",
+    detail: "A new PDF of only the pages you pick",
+    title: "Keep some pages",
+    action: "Keep them",
     accept: PDF,
     many: false,
-    made: "Pages taken out",
+    made: "Some of the pages",
   },
   "from-images": {
     id: "from-images",

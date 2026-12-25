@@ -4,7 +4,9 @@ import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { ArrowsLeftRight, CaretDown, DownloadSimple, Export, PaperPlaneTilt, PencilSimple } from "@phosphor-icons/react";
 import { formatBytes } from "@/lib/bytes";
+import { useAccount } from "@/lib/account";
 import { useFit, type Finished } from "@/lib/fit";
+import { PAID, priceText } from "@/lib/plans";
 import { useOutbox } from "@/lib/outbox";
 import { GMAIL_SEND_MAX, MAIL_PRESETS } from "@/lib/presets";
 import { go } from "@/lib/route";
@@ -30,6 +32,7 @@ import { ActionBar, JobBar, JobLayout } from "./Bars";
 import { OtherJobs } from "./Fit";
 import { LinkButton } from "./LinkButton";
 import { RenameSheet } from "./RenameSheet";
+import { useStarter } from "./starter";
 
 const Compare = dynamic(() => import("./Viewer").then((m) => m.Compare));
 
@@ -77,7 +80,7 @@ function One({ item }: { item: Finished }) {
         <>
           <Receipt checks={outcome.checks} />
           <Notes item={item} />
-          <div className="lg:mt-8">{outcome.ok ? <SaveBar files={[deliverable(item)]} /> : <TryAgainBar />}</div>
+          <div className="lg:mt-8">{outcome.ok ? <SaveBar files={[deliverable(item)]} /> : <TryAgainBar item={item} />}</div>
           <After items={outcome.ok ? [item] : []} />
         </>
       }
@@ -211,7 +214,7 @@ function FormFile({ item }: { item: Finished }) {
         </button>
         <button
           type="button"
-          className="icon-btn -mr-2 bg-tape text-tape-ink"
+          className="icon-btn bg-tape text-tape-ink"
           aria-label={`Save ${doc?.name ?? outcome.name}`}
           onClick={() => downloadFile(deliverable(item))}
         >
@@ -235,20 +238,34 @@ function FormFile({ item }: { item: Finished }) {
   );
 }
 
+/** Too big and will not open are different troubles, and another limit only helps one of them. */
 function Refused({ items }: { items: readonly Finished[] }) {
+  const { facts } = useWorkspace();
+  const shut = ({ source }: Finished): boolean => {
+    const fact = facts.get(source);
+    return fact !== undefined && (fact.locked || fact.kind === "unknown" || (fact.kind === "pdf" && !fact.pages));
+  };
+  const groups = [
+    { items: items.filter((item) => !shut(item)), one: "file does not fit", many: "files do not fit" },
+    { items: items.filter(shut), one: "file could not be opened", many: "files could not be opened" },
+  ].filter((group) => group.items.length > 0);
   return (
-    <section role="alert" className="mb-8 rounded-control p-5 shadow-[inset_0_0_0_2px_var(--color-miss)]">
-      <h2 className="title text-miss">
-        {items.length} {items.length === 1 ? "file does" : "files do"} not fit
-      </h2>
-      <ul className="mt-3 grid gap-4">
-        {items.map(({ outcome, label }) => (
-          <li key={outcome.id}>
-            <p className="font-semibold break-words">{label ? `${label}: ${outcome.name}` : outcome.name}</p>
-            <p className="mt-0.5 text-soft">{outcome.shortfall}</p>
-          </li>
-        ))}
-      </ul>
+    <section role="alert" className="mb-8 grid gap-7 rounded-control p-5 shadow-[inset_0_0_0_2px_var(--color-miss)]">
+      {groups.map((group) => (
+        <div key={group.one}>
+          <h2 className="title text-miss">
+            {group.items.length} {group.items.length === 1 ? group.one : group.many}
+          </h2>
+          <ul className="mt-3 grid gap-4">
+            {group.items.map(({ outcome, label }) => (
+              <li key={outcome.id}>
+                <p className="font-semibold break-words">{label ? `${label}: ${outcome.name}` : outcome.name}</p>
+                <p className="mt-0.5 text-soft">{outcome.shortfall}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 }
@@ -321,15 +338,7 @@ function Emails({ items, limit, zip, setZip }: { items: readonly Finished[]; lim
             <div className="mt-3">
               <Gauge compact size={batch.encodedBytes} limit={limit} original={batch.encodedBytes} ok={batch.encodedBytes <= limit} />
             </div>
-            <ul className="rows mt-2">
-              {batch.items.map((item) => (
-                <li key={item.id} className="flex items-center justify-between gap-4 py-2.5">
-                  <span className="min-w-0 truncate">{item.name}</span>
-                  <span className="flex-none text-soft">{formatBytes(item.size)}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               {canShareNames(names(batch)) && (
                 <button
                   type="button"
@@ -348,6 +357,14 @@ function Emails({ items, limit, zip, setZip }: { items: readonly Finished[]; lim
                 {zip ? `Save ${batchFileName(batch, batches.length, "zip")}` : batch.items.length === 1 ? "Save this file" : `Save these ${batch.items.length}`}
               </button>
             </div>
+            <ul className="rows mt-2">
+              {batch.items.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-4 py-2.5">
+                  <span className="min-w-0 truncate">{item.name}</span>
+                  <span className="flex-none text-soft">{formatBytes(item.size)}</span>
+                </li>
+              ))}
+            </ul>
           </li>
         ))}
       </ol>
@@ -392,6 +409,17 @@ function SendBar({ items, batches, zip, limit }: { items: readonly Finished[]; b
   const files = distinctNames(items.map(deliverable));
   const tooBig = batches.some(({ encodedBytes }) => encodedBytes > GMAIL_SEND_MAX);
   const smaller = MAIL_PRESETS[0];
+  // Said before the press and not after it.
+  const account = useAccount();
+  const covered = account.state === "in" && account.me.allowance.emails > 0;
+  const known = account.state === "in" || account.state === "out";
+  const cost = tooBig || covered || !known
+    ? null
+    : account.offered.billing
+      ? `Sending from here is a paid extra, from ${priceText(PAID[0])} a month. Saving is free.`
+      : account.state === "out"
+        ? "Sending from here needs an account. Saving does not."
+        : null;
   const send = async (): Promise<void> => {
     setBusy(true);
     prepare({
@@ -419,7 +447,7 @@ function SendBar({ items, batches, zip, limit }: { items: readonly Finished[]; b
           </button>
         </p>
       )}
-      <ActionBar>
+      <ActionBar note={cost}>
         <div className="flex gap-3">
           {!tooBig && (
             <button type="button" className="btn btn-go btn-big min-w-0 flex-1" disabled={busy} onClick={() => void send()}>
@@ -483,13 +511,22 @@ export function SaveBar({ files: given }: { files: readonly DeliverableFile[] })
   );
 }
 
-function TryAgainBar() {
+function TryAgainBar({ item }: { item?: Finished }) {
   const { again, asked } = useFit();
+  const { facts } = useWorkspace();
+  const { open } = useStarter();
+  // The form's limit is not going to move, so the way through is a shorter document.
+  const long = item && (facts.get(item.source)?.pages ?? 0) > 1;
   return (
     <ActionBar>
+      {long && (
+        <button type="button" className="btn btn-go btn-big mb-3 w-full" onClick={() => open("extract", [item.source])}>
+          Keep only some pages
+        </button>
+      )}
       <button
         type="button"
-        className="btn btn-go btn-big w-full"
+        className={`btn btn-big w-full ${long ? "btn-plain" : "btn-go"}`}
         onClick={() => {
           again();
           if (asked?.portal) go(`apply/${asked.portal}`, { replace: true });

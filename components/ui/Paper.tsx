@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FileDoc, FileX, LockSimple } from "@phosphor-icons/react";
 import { drawPreview, type Preview } from "@/lib/preview";
+import type { Crop } from "@/modules/prepare/types";
 
 /**
  * A page or a photo, drawn as itself.
@@ -17,6 +18,7 @@ export function Paper({
   width,
   alt,
   turn = 0,
+  crop,
   locked = false,
   className = "",
   onDrawn,
@@ -28,6 +30,8 @@ export function Paper({
   width: number;
   alt: string;
   turn?: number;
+  /** Shows only this part, after the turn. */
+  crop?: Crop;
   locked?: boolean;
   className?: string;
   onDrawn?: (preview: Preview) => void;
@@ -72,6 +76,31 @@ export function Paper({
   }, [near, locked, file, id, page, width]);
 
   const sideways = turn % 180 !== 0;
+  if (drawn && crop) {
+    const up = sideways ? { width: drawn.height, height: drawn.width } : drawn;
+    const percent = (n: number): string => `${n * 100}%`;
+    return (
+      <div ref={ref} className={`paper relative ${className}`} style={{ width, maxWidth: "100%", aspectRatio: `${crop.width * up.width} / ${crop.height * up.height}` }}>
+        <div
+          className="absolute"
+          style={{ width: percent(1 / crop.width), height: percent(1 / crop.height), left: percent(-crop.x / crop.width), top: percent(-crop.y / crop.height) }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={drawn.url}
+            alt={alt}
+            draggable={false}
+            className="absolute top-1/2 left-1/2 max-w-none"
+            style={{
+              width: percent(sideways ? up.height / up.width : 1),
+              height: percent(sideways ? up.width / up.height : 1),
+              transform: `translate(-50%, -50%) rotate(${turn}deg)`,
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       ref={ref}
