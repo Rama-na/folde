@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Accounts, the sent log, billing and encrypted links. The free tool does not need it.
+  // Deployed on its own, from this folder. Setting it up is in ../DEPLOY.md.
+  "name": "readypdf-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-11",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [{ "binding": "DB", "database_name": "readypdf", "database_id": "set-by-owner", "migrations_dir": "migrations" }],
+  // A bucket of its own. Not snug-opennext-cache, which holds build files.
+  "r2_buckets": [{ "binding": "LINKS", "bucket_name": "readypdf-links" }],
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "vars": {
+    "SITE_URL": "https://folde.ramana-jp.workers.dev",
+    "API_URL": "https://readypdf-api.ramana-jp.workers.dev",
+    "PADDLE_ENVIRONMENT": "sandbox"
+  },
+  // Secrets, set with `wrangler secret put`: AUTH_SECRET, GOOGLE_CLIENT_ID,
+  // GOOGLE_CLIENT_SECRET, RESEND_API_KEY, EMAIL_FROM, PADDLE_API_KEY,
+  // PADDLE_WEBHOOK_SECRET, PADDLE_PRICE_SOLO, PADDLE_PRICE_TEAM.
+  "observability": { "enabled": true }
+}

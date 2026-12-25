@@ -1,0 +1,24 @@
+{
+  "name": "readypdf-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "bundle": "WRANGLER_SEND_METRICS=false wrangler deploy --dry-run --outdir dist",
+    "migrate": "wrangler d1 migrations apply DB --remote",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run bundle && tsx test/api.test.ts"
+  },
+  "dependencies": {
+    "better-auth": "1.7.32",
+    "hono": "5.0.5"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261223.1",
+    "@types/node": "^26.6.12",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "wrangler": "4.177.0"
+  }
+}
