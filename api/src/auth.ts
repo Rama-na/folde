@@ -39,7 +39,15 @@ export function createAuth(env: Env) {
           }),
         ]
       : [],
-    rateLimit: { enabled: true, storage: "database", window: 60, max: 60 },
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      window: 60,
+      max: 60,
+      // By address, and a phone network puts many people behind one. Three a minute, the
+      // usual figure, would lock out strangers. A code itself allows five guesses.
+      customRules: { "/email-otp/send-verification-otp": { window: 60, max: 12 }, "/sign-in/email-otp": { window: 60, max: 12 } },
+    },
     advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     databaseHooks: {
       // Neither is needed to keep somebody signed in, so neither is kept.

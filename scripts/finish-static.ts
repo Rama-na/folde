@@ -12,37 +12,40 @@
  * the page's data as inline script and a header cannot know what it says.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { gzipSync } from "node:zlib";
-import { allowedConnections } from "../lib/services";
+import { allowedConnections, services } from "../lib/services";
 
-const OUT = join(process.cwd(), "out");
+const OUT = join(process.cwd(), process.env.OUT_DIR ?? "out");
 
-const connect = ["'self'", ...allowedConnections().connect].join(" ");
-const scripts = ["'self'", ...allowedConnections().script].join(" ");
-const frames = allowedConnections().frame.join(" ") || "'none'";
+// A page for something this build is not connected to does not exist.
+if (!services.account) for (const page of ["s", "signed-in"]) rmSync(join(OUT, page), { recursive: true, force: true });
+if (!services.payments) rmSync(join(OUT, "pay"), { recursive: true, force: true });
 
-const policy = (script: string): string =>
-  [
+/** `paying` is only true for the page that opens the payment window. */
+const policy = (inline: string, paying: boolean): string => {
+  const { connect, script, frame, style } = allowedConnections(paying);
+  return [
     "default-src 'none'",
-    `script-src ${script}`,
+    `script-src ${["'self'", ...script, inline].join(" ")}`,
     "worker-src 'self'",
-    `connect-src ${connect}`,
+    `connect-src ${["'self'", ...connect].join(" ")}`,
     "img-src 'self' blob: data:",
-    "style-src 'self' 'unsafe-inline'",
+    `style-src ${["'self' 'unsafe-inline'", ...style].join(" ")}`,
     "font-src 'self'",
     "media-src 'self' blob:",
     "manifest-src 'self'",
-    `frame-src ${frames}`,
+    `frame-src ${frame.join(" ") || "'none'"}`,
     "form-action 'self'",
     "base-uri 'none'",
     "object-src 'none'",
   ].join("; ");
+};
 
 const headers = `# Written by scripts/finish-static.ts. Change it there.
 /*
-  Content-Security-Policy: ${policy(`${scripts} 'unsafe-inline' 'wasm-unsafe-eval'`)}; frame-ancestors 'none'
+  Content-Security-Policy: ${policy("'unsafe-inline' 'wasm-unsafe-eval'", true)}; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
@@ -72,7 +75,7 @@ for (const file of existsSync(OUT) ? pages(OUT) : []) {
     if (/\ssrc=/.test(attributes) || !body) continue;
     hashes.add(`'sha256-${createHash("sha256").update(body).digest("base64")}'`);
   }
-  const content = policy([scripts, "'wasm-unsafe-eval'", ...hashes].join(" "));
+  const content = policy(["'wasm-unsafe-eval'", ...hashes].join(" "), file.startsWith(join(OUT, "pay")));
   const tag = `<meta http-equiv="Content-Security-Policy" content="${content}"/>`;
   if (!html.includes("<head>")) throw new Error(`${file} has no <head> to put the policy in`);
   writeFileSync(file, html.replace("<head>", `<head>${tag}`));

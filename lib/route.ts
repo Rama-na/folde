@@ -15,6 +15,9 @@ export type Route =
   | { screen: "tools" }
   | { screen: "files" }
   | { screen: "fit" }
+  | { screen: "send" }
+  | { screen: "account" }
+  | { screen: "join"; id: string }
   | { screen: "apply"; id: string }
   | { screen: "tool"; id: string };
 
@@ -25,8 +28,8 @@ const path = (): string => (typeof location === "undefined" ? "" : location.hash
 
 export function parseRoute(text: string): Route {
   const [screen, id] = text.split("/");
-  if (screen === "tools" || screen === "files" || screen === "fit") return { screen };
-  if ((screen === "apply" || screen === "tool") && id) return { screen, id };
+  if (screen === "tools" || screen === "files" || screen === "fit" || screen === "send" || screen === "account") return { screen };
+  if ((screen === "apply" || screen === "tool" || screen === "join") && id) return { screen, id };
   return { screen: "home" };
 }
 

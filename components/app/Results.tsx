@@ -2,10 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import { ArrowsLeftRight, CaretDown, DownloadSimple, Export, PencilSimple } from "@phosphor-icons/react";
+import { ArrowsLeftRight, CaretDown, DownloadSimple, Export, PaperPlaneTilt, PencilSimple } from "@phosphor-icons/react";
 import { formatBytes } from "@/lib/bytes";
 import { useFit, type Finished } from "@/lib/fit";
+import { useOutbox } from "@/lib/outbox";
+import { GMAIL_SEND_MAX, MAIL_PRESETS } from "@/lib/presets";
 import { go } from "@/lib/route";
+import { services } from "@/lib/services";
 import { useWorkspace } from "@/lib/workspace";
 import {
   batchFileName,
@@ -25,6 +28,7 @@ import { Paper } from "@/components/ui/Paper";
 import { Receipt } from "@/components/ui/Receipt";
 import { ActionBar, JobBar, JobLayout } from "./Bars";
 import { OtherJobs } from "./Fit";
+import { LinkButton } from "./LinkButton";
 import { RenameSheet } from "./RenameSheet";
 
 const Compare = dynamic(() => import("./Viewer").then((m) => m.Compare));
@@ -32,6 +36,7 @@ const Compare = dynamic(() => import("./Viewer").then((m) => m.Compare));
 /** Everything on this screen was measured on the file that is about to be saved. */
 export function Results() {
   const { asked, finished, again } = useFit();
+  const [zip, setZip] = useState(false);
   if (!asked) return null;
   const good = finished.filter(({ outcome }) => outcome.ok);
   const bad = finished.filter(({ outcome }) => !outcome.ok);
@@ -43,10 +48,10 @@ export function Results() {
       {finished.length === 1 && asked.mode === "form" ? (
         <One item={finished[0]} />
       ) : (
-        <JobLayout sideFirst side={<Summary good={good} bad={bad} />}>
+        <JobLayout sideFirst side={<Summary good={good} bad={bad} zip={zip} />}>
           {bad.length > 0 && <Refused items={bad} />}
           <Divided items={finished} />
-          {asked.mode === "mail" ? <Emails items={good} limit={asked.limit} /> : <FormFiles items={good} />}
+          {asked.mode === "mail" ? <Emails items={good} limit={asked.limit} zip={zip} setZip={setZip} /> : <FormFiles items={good} />}
           <After items={good} />
         </JobLayout>
       )}
@@ -139,13 +144,13 @@ function Notes({ item }: { item: Finished }) {
 
 /* -------------------------------------------------------------- several files */
 
-function Summary({ good, bad }: { good: readonly Finished[]; bad: readonly Finished[] }) {
+function Summary({ good, bad, zip }: { good: readonly Finished[]; bad: readonly Finished[]; zip: boolean }) {
   const { asked, finished } = useFit();
   const mail = asked?.mode === "mail";
   const before = finished.reduce((n, { outcome }) => (outcome.split && outcome.split.part > 1 ? n : n + outcome.originalSize), 0);
   const after = finished.reduce((n, { outcome }) => n + outcome.size, 0);
-  const plan = useMemo(() => (mail && asked ? batchesFor(good, asked.limit, false).batches.length : 0), [asked, good, mail]);
-  const figure = mail ? plan : good.length;
+  const batches = useMemo(() => (mail && asked ? batchesFor(good, asked.limit, zip).batches : []), [asked, good, mail, zip]);
+  const figure = mail ? batches.length : good.length;
 
   return (
     <section aria-label="Summary">
@@ -159,7 +164,15 @@ function Summary({ good, bad }: { good: readonly Finished[]; bad: readonly Finis
         {before > after ? `${formatBytes(before)} became ${formatBytes(after)}.` : "Everything was small enough already, so nothing was re-encoded."}
         {mail && asked && ` Every email is under ${formatBytes(asked.limit)}, counted the way a mail server counts it.`}
       </p>
-      <div className="lg:mt-8">{good.length > 0 ? <SaveBar files={good.map(deliverable)} /> : <TryAgainBar />}</div>
+      <div className="lg:mt-8">
+        {good.length === 0 ? (
+          <TryAgainBar />
+        ) : asked && batches.length > 0 && services.gmail ? (
+          <SendBar items={good} batches={batches} zip={zip} limit={asked.limit} />
+        ) : (
+          <SaveBar files={good.map(deliverable)} />
+        )}
+      </div>
     </section>
   );
 }
@@ -272,22 +285,22 @@ const batchesFor = (items: readonly Finished[], cap: number, zip: boolean) =>
     { cap, zip },
   );
 
-function Emails({ items, limit }: { items: readonly Finished[]; limit: number }) {
-  const [zip, setZip] = useState(false);
+/** Exactly what goes in one email. */
+async function attachmentsFor(items: readonly Finished[], batch: Batch, of: number, zip: boolean): Promise<DeliverableFile[]> {
+  const files = distinctNames(
+    batch.items.flatMap(({ id }) => {
+      const item = items.find(({ outcome }) => outcome.id === id);
+      return item ? [deliverable(item)] : [];
+    }),
+  );
+  return zip ? [{ name: batchFileName(batch, of, "zip"), file: await zipFiles(files) }] : files;
+}
+
+function Emails({ items, limit, zip, setZip }: { items: readonly Finished[]; limit: number; zip: boolean; setZip: (zip: boolean) => void }) {
   const { batches, oversized } = useMemo(() => batchesFor(items, limit, zip), [items, limit, zip]);
   const { say } = useWorkspace();
 
-  const filesIn = (batch: Batch): DeliverableFile[] =>
-    distinctNames(
-      batch.items.flatMap(({ id }) => {
-        const item = items.find(({ outcome }) => outcome.id === id);
-        return item ? [deliverable(item)] : [];
-      }),
-    );
-  const attachments = async (batch: Batch): Promise<DeliverableFile[]> => {
-    const files = filesIn(batch);
-    return zip ? [{ name: batchFileName(batch, batches.length, "zip"), file: await zipFiles(files) }] : files;
-  };
+  const attachments = (batch: Batch) => attachmentsFor(items, batch, batches.length, zip);
   const names = (batch: Batch): string[] =>
     zip ? [batchFileName(batch, batches.length, "zip")] : batch.items.map(({ name }) => name);
 
@@ -371,6 +384,67 @@ function Emails({ items, limit }: { items: readonly Finished[]; limit: number })
 }
 
 /* ----------------------------------------------------------- what to do next */
+
+/** For emails, when this build can send them. Saving is still one press away. */
+function SendBar({ items, batches, zip, limit }: { items: readonly Finished[]; batches: readonly Batch[]; zip: boolean; limit: number }) {
+  const { say } = useWorkspace();
+  const { setGoal, again } = useFit();
+  const { prepare } = useOutbox();
+  const [busy, setBusy] = useState(false);
+  const files = distinctNames(items.map(deliverable));
+  const tooBig = batches.some(({ encodedBytes }) => encodedBytes > GMAIL_SEND_MAX);
+  const smaller = MAIL_PRESETS[0];
+  const send = async (): Promise<void> => {
+    setBusy(true);
+    prepare({
+      key: JSON.stringify([zip, limit, batches.map((batch) => batch.items.map(({ id, name, size }) => [id, name, size]))]),
+      limit,
+      weights: batches.map(({ encodedBytes }) => encodedBytes),
+      parts: await Promise.all(batches.map((batch) => attachmentsFor(items, batch, batches.length, zip))),
+    });
+    go("send");
+  };
+  return (
+    <>
+      {tooBig && (
+        <p className="mt-4 mb-4 text-soft lg:mt-0">
+          Emails this big can only be sent from your own mail app. If each is under {formatBytes(smaller.bytes)} you can send them from here.{" "}
+          <button
+            type="button"
+            className="link min-h-[44px]"
+            onClick={() => {
+              again();
+              setGoal({ mode: "mail", mail: smaller.bytes });
+            }}
+          >
+            Fit under {formatBytes(smaller.bytes)}
+          </button>
+        </p>
+      )}
+      <ActionBar>
+        <div className="flex gap-3">
+          {!tooBig && (
+            <button type="button" className="btn btn-go btn-big min-w-0 flex-1" disabled={busy} onClick={() => void send()}>
+              <PaperPlaneTilt size={22} weight="bold" aria-hidden />
+              Send {batches.length === 1 ? "it" : `all ${batches.length}`}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`btn btn-save btn-big ${tooBig ? "flex-1" : ""}`}
+            onClick={async () => {
+              await downloadAll(files);
+              say(files.length === 1 ? "Saved to your downloads" : `Saved ${files.length} files to your downloads`);
+            }}
+          >
+            <DownloadSimple size={22} weight="bold" aria-hidden />
+            {files.length === 1 ? "Save" : tooBig ? `Save all ${files.length}` : "Save"}
+          </button>
+        </div>
+      </ActionBar>
+    </>
+  );
+}
 
 export function SaveBar({ files: given }: { files: readonly DeliverableFile[] }) {
   const { say } = useWorkspace();
@@ -456,6 +530,7 @@ function After({ items }: { items: readonly Finished[] }) {
             {asked?.portal ? "Change something" : "Try another limit"}
           </button>
         )}
+        {docs.length > 0 && <LinkButton files={docs} />}
         <button
           type="button"
           className="link min-h-[44px]"

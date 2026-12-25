@@ -1,6 +1,7 @@
 "use client";
 
 import { FitProvider } from "@/lib/fit";
+import { OutboxProvider } from "@/lib/outbox";
 import { SubjectProvider } from "@/lib/subject";
 import { WorkspaceProvider } from "@/lib/workspace";
 import { useOffline } from "@/lib/offline";
@@ -16,7 +17,9 @@ export function Session({ children }: { children: React.ReactNode }) {
   return (
     <WorkspaceProvider>
       <FitProvider>
-        <SubjectProvider>{children}</SubjectProvider>
+        <OutboxProvider>
+          <SubjectProvider>{children}</SubjectProvider>
+        </OutboxProvider>
       </FitProvider>
     </WorkspaceProvider>
   );

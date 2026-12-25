@@ -16,7 +16,8 @@ const server = process.env.BUILD_TARGET === "server";
 
 const nextConfig: NextConfig = {
   // Each target builds into its own folder, so making one never breaks the other.
-  distDir: server ? ".next-server" : ".next",
+  // A static build with another OUT_DIR is written there instead of to out/.
+  distDir: server ? ".next-server" : (process.env.OUT_DIR ?? ".next"),
   output: server ? "standalone" : "export",
   // Only the static build has a service worker to register. See lib/offline.ts.
   env: { NEXT_PUBLIC_OFFLINE: server ? "0" : "1" },

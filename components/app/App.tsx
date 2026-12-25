@@ -7,6 +7,7 @@ import { takeShared } from "@/lib/offline";
 import { portalById } from "@/lib/presets";
 import { go, useRoute } from "@/lib/route";
 import { ANY, TOOLS, type Tool } from "@/lib/tools";
+import { services } from "@/lib/services";
 import { useSubject } from "@/lib/subject";
 import { useWorkspace } from "@/lib/workspace";
 import { NoticeBar } from "@/components/ui/Notice";
@@ -19,6 +20,9 @@ const Fit = dynamic(() => import("./Fit").then((m) => m.Fit));
 const Apply = dynamic(() => import("./Apply").then((m) => m.Apply));
 const FilesScreen = dynamic(() => import("./FilesScreen").then((m) => m.FilesScreen));
 const ToolScreen = dynamic(() => import("./ToolScreen").then((m) => m.ToolScreen));
+const Send = dynamic(() => import("./Send").then((m) => m.Send));
+const Account = dynamic(() => import("./Account").then((m) => m.Account));
+const Join = dynamic(() => import("./Account").then((m) => m.Join));
 const Menu = dynamic(() => import("./Menu").then((m) => m.Menu));
 
 export function App() {
@@ -195,6 +199,12 @@ export function App() {
         <Fit />
       ) : route.screen === "apply" ? (
         <Apply id={route.id} />
+      ) : route.screen === "send" && services.gmail ? (
+        <Send />
+      ) : route.screen === "account" && services.account ? (
+        <Account />
+      ) : route.screen === "join" && services.account ? (
+        <Join token={route.id} />
       ) : tool ? (
         <ToolScreen
           key={`${tool.id}-${subject.turn}`}

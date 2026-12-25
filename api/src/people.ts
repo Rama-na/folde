@@ -1,4 +1,5 @@
-import { planById, type Plan } from "../../lib/plans";
+import { PLANS, planById, type Plan } from "../../lib/plans";
+import { features, type Env } from "./env";
 
 /** Whose plan somebody is on: their own, or the team they belong to. */
 export interface Standing {
@@ -8,7 +9,8 @@ export interface Standing {
   role: "owner" | "member" | "none";
 }
 
-export async function standing(db: D1Database, userId: string): Promise<Standing> {
+export async function standing(env: Env, userId: string): Promise<Standing> {
+  const db = env.DB;
   const own = await db.prepare("SELECT plan FROM subscription WHERE user_id = ? AND status = 'live'").bind(userId).first<{ plan: string }>();
   if (own) return { plan: planById(own.plan), payer: userId, role: "owner" };
   const team = await db
@@ -16,7 +18,9 @@ export async function standing(db: D1Database, userId: string): Promise<Standing
     .bind(userId)
     .first<{ owner_id: string; plan: string }>();
   if (team && planById(team.plan).people > 1) return { plan: planById(team.plan), payer: team.owner_id, role: "member" };
-  return { plan: planById("free"), payer: userId, role: "none" };
+  // Until there is a way to pay, nobody is asked to: a free account gets what Solo gets.
+  const plan = features(env).billing ? PLANS.free : { ...PLANS.free, emails: PLANS.solo.emails, links: PLANS.solo.links };
+  return { plan, payer: userId, role: "none" };
 }
 
 /** Emails this month across everybody on the plan. One that may have gone counts. */

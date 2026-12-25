@@ -13,6 +13,7 @@ import { Paper } from "@/components/ui/Paper";
 import { Sheet } from "@/components/ui/Sheet";
 import { ActionBar } from "./Bars";
 import { OtherJobs } from "./Fit";
+import { LinkButton } from "./LinkButton";
 import { RenameSheet } from "./RenameSheet";
 import { useStarter } from "./starter";
 
@@ -122,6 +123,7 @@ export function FilesScreen() {
               </button>
             </div>
           </div>
+          <LinkButton files={picked} className="btn btn-plain mt-3 w-full" />
           <OtherJobs docs={picked} heading="Or use them for" />
         </Sheet>
       )}

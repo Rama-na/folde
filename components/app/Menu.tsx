@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CaretRight } from "@phosphor-icons/react";
 import { useTheme, type Theme } from "@/lib/theme";
+import { go } from "@/lib/route";
+import { services } from "@/lib/services";
 import { canInstall, install, onInstallable } from "@/lib/install";
 import { Sheet } from "@/components/ui/Sheet";
 
@@ -38,8 +40,8 @@ export function Menu({ onClose }: { onClose: () => void }) {
       <div className="mt-7 rounded-control bg-sunk p-4">
         <h3 className="font-semibold">Your files stay on this device</h3>
         <p className="small mt-1 text-soft">
-          Everything is done by your own browser. Nothing is uploaded, there is no account to make, and closing the tab clears it all.
-          This device remembers only your theme and your last limit.
+          Everything is done by your own browser. {services.gmail || services.account ? "Nothing leaves unless you choose to send an email or make a link, and both show you exactly what will go first." : "Nothing is uploaded, and there is no account to make."}{" "}
+          Closing the tab clears it all. This device remembers only your theme and your last limit.
         </p>
       </div>
 
@@ -50,6 +52,21 @@ export function Menu({ onClose }: { onClose: () => void }) {
       )}
 
       <ul className="rows mt-5">
+        {services.account && (
+          <li>
+            <button
+              type="button"
+              className="row-btn font-semibold"
+              onClick={() => {
+                onClose();
+                go("account");
+              }}
+            >
+              <span className="flex-1">Account and sent log</span>
+              <CaretRight size={16} weight="bold" className="text-soft" aria-hidden />
+            </button>
+          </li>
+        )}
         {PAGES.map(([href, label]) => (
           <li key={href}>
             <Link href={href} className="row-btn font-semibold">

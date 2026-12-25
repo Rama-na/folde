@@ -6,7 +6,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, BrowserContextOptions, Download, Locator, Page } from "playwright-core";
+import type { Browser, BrowserContext, BrowserContextOptions, Download, Locator, Page, Request } from "playwright-core";
 
 export const FIXTURES = join(process.cwd(), "tests", "fixtures");
 export const PILE = join(FIXTURES, "pile");
@@ -36,6 +36,8 @@ export interface Saved {
 }
 
 export class App {
+  /** Set while something is meant to go wrong. */
+  quiet = false;
   private constructor(
     readonly page: Page,
     private readonly context: BrowserContext,
@@ -43,15 +45,20 @@ export class App {
     readonly report: Report,
   ) {}
 
-  static async open(browser: Browser, origin: string, report: Report, options: BrowserContextOptions, path = "/"): Promise<App> {
+  static async open(browser: Browser, origin: string, report: Report, options: BrowserContextOptions, path = "/", expected: (request: Request) => boolean = () => false): Promise<App> {
     const context = await browser.newContext({ acceptDownloads: true, ...options });
     const page = await context.newPage();
     const app = new App(page, context, origin, report);
     page.on("pageerror", (err) => report.check("no uncaught error on the page", false, err.message));
-    page.on("console", (m) => m.type() === "error" && report.check("nothing complained in the console", false, m.text()));
+    page.on("console", (m) => {
+      // Gmail refusing the empty request that asks whether a stream gets through.
+      const probe = m.text().includes("401") && m.location().url.startsWith("https://gmail.googleapis.com/");
+      if (m.type() === "error" && !app.quiet && !probe) report.check("nothing complained in the console", false, `${m.text()} ${m.location().url}`);
+    });
     // The promise this product makes, watched on every journey rather than in one test.
     context.on("request", (request) => {
       const url = new URL(request.url());
+      if (expected(request)) return;
       const local = url.origin === origin || url.protocol === "blob:" || url.protocol === "data:";
       if (!local || request.method() !== "GET" || request.postDataBuffer()) {
         report.check("nothing is sent anywhere", false, `${request.method()} ${request.url()}`);
@@ -172,6 +179,7 @@ export class App {
       return { local: { ...localStorage }, session: Object.keys(sessionStorage), databases, cached, cookies: document.cookie };
     })) as { local: Record<string, string>; session: string[]; databases: string[]; cached: string[]; cookies: string };
     const keys = Object.keys(left.local).filter((key) => key !== "readypdf.limit" && key !== "readypdf.theme");
+    // Whoever is signed in stays signed in, in a cookie that pages cannot read.
     const foreign = left.cached.filter((url) => new URL(url).origin !== this.origin || /blob:|\/shared\//.test(url));
     this.report.check(
       "nothing about the files is left in the browser",

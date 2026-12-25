@@ -20,6 +20,8 @@ export async function buildMessage(draft: Draft): Promise<Blob> {
   const pieces: (string | Blob)[] = [
     `To: ${draft.to.map(plain).join(", ")}\r\n`,
     `Subject: ${encodeHeader(plain(draft.subject))}\r\n`,
+    // The same on every copy, so that if a browser repeats itself, mail programs can tell.
+    `Message-ID: <${crypto.randomUUID()}@${globalThis.location?.hostname ?? "localhost"}>\r\n`,
     "MIME-Version: 1.0\r\n",
     `Content-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n`,
     `--${boundary}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n`,

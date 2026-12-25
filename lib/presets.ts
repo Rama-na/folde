@@ -76,6 +76,13 @@ export const ALL_PRESETS: readonly Preset[] = [
   ...MAIL_PRESETS,
 ];
 
+/**
+ * The largest message sent through Gmail from here. Google does not publish a figure for
+ * the address a browser can use, and people have reported refusals from about 11 MB. This
+ * keeps clear of that. Bigger emails are saved and attached by hand.
+ */
+export const GMAIL_SEND_MAX = 7 * MB;
+
 export function presetById(id: string): Preset | undefined {
   return ALL_PRESETS.find((p) => p.id === id);
 }

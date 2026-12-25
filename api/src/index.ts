@@ -41,6 +41,12 @@ app.post("/v1/billing/events", async (c) => {
 /* Opening a link needs the link and nothing else. */
 app.route("/v1/links", links);
 
+/* Being signed out is an answer and not a fault, so a browser has nothing to complain of. */
+app.get("/v1/me", async (c, next) => {
+  const session = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+  return session ? next() : c.json({ user: null });
+});
+
 /* ---------------------------------------------------- everything below: signed in */
 
 app.use("/v1/*", async (c, next) => {
@@ -55,7 +61,7 @@ app.use("/v1/*", async (c, next) => {
 app.get("/v1/me", async (c) => {
   const user = c.get("user");
   const db = c.env.DB;
-  const { plan, payer, role } = await standing(db, user.id);
+  const { plan, payer, role } = await standing(c.env, user.id);
   const [used, subscription, people] = await Promise.all([
     usedThisMonth(db, payer),
     db.prepare("SELECT plan, status, period_end, ends_at FROM subscription WHERE user_id = ?").bind(user.id).first<{ plan: string; status: string; period_end: number | null; ends_at: number | null }>(),
@@ -66,6 +72,7 @@ app.get("/v1/me", async (c) => {
   return c.json({
     user: { name: user.name, email: user.email },
     plan: plan.id,
+    allowance: { emails: plan.emails, links: c.env.LINKS ? plan.links : null },
     role,
     used,
     subscription: subscription && { live: subscription.status === "live", renews: subscription.period_end, ends: subscription.ends_at },
@@ -83,7 +90,7 @@ app.post("/v1/sends", async (c) => {
   if (parts === null || files === null || bytes === null) return fail(c, 400, "That is not something that can be sent.");
   const label = typeof body.label === "string" ? body.label.trim().slice(0, 80) || null : null;
   const user = c.get("user");
-  const { plan, payer } = await standing(c.env.DB, user.id);
+  const { plan, payer } = await standing(c.env, user.id);
   const used = await usedThisMonth(c.env.DB, payer);
   if (plan.emails === 0) return fail(c, 402, "Sending from here is part of a paid plan. You can still save or share the files.");
   if (used + parts > plan.emails) {
@@ -170,7 +177,7 @@ const hash = async (text: string): Promise<string> =>
 
 app.post("/v1/team/invites", async (c) => {
   const user = c.get("user");
-  const { plan, role } = await standing(c.env.DB, user.id);
+  const { plan, role } = await standing(c.env, user.id);
   if (role !== "owner" || plan.people < 2) return fail(c, 403, "Only the owner of a team plan can add people.");
   const token = [...crypto.getRandomValues(new Uint8Array(24))].map((n) => n.toString(36).padStart(2, "0")).join("");
   await c.env.DB.prepare("INSERT INTO invite (token_hash, owner_id, expires_at) VALUES (?, ?, ?)").bind(await hash(token), user.id, Date.now() + 7 * 864e5).run();
@@ -184,9 +191,9 @@ app.post("/v1/team/join", async (c) => {
   const invite = await c.env.DB.prepare("SELECT owner_id FROM invite WHERE token_hash = ? AND expires_at > ?").bind(key, Date.now()).first<{ owner_id: string }>();
   if (!invite) return fail(c, 404, "This invitation has been used or is out of date. Ask for a new one.");
   if (invite.owner_id === user.id) return fail(c, 409, "This is your own team.");
-  const own = await standing(c.env.DB, user.id);
+  const own = await standing(c.env, user.id);
   if (own.role === "owner") return fail(c, 409, "You have a plan of your own. Cancel it before joining a team.");
-  const owner = await standing(c.env.DB, invite.owner_id);
+  const owner = await standing(c.env, invite.owner_id);
   // Counted and added in one statement, so two people cannot take the last place.
   const [joined] = await c.env.DB.batch([
     c.env.DB

@@ -14,14 +14,14 @@ const everything = async (at: World): Promise<string> => {
 async function signingIn(at: World): Promise<void> {
   section("signing in");
   const asha = new Person(at);
-  check("nobody gets in without signing in", (await asha.json("GET", "/v1/me")).status === 401);
+  check("nobody gets in without signing in", (await asha.json("GET", "/v1/me")).user === null);
   const id = await asha.signIn("asha@example.com");
   const me = await asha.json<{ plan: string; user: { email: string } }>("GET", "/v1/me");
   check("a code by email signs somebody in, on the free plan", id !== "" && me.user.email === "asha@example.com" && me.plan === "free");
   const guess = new Person(at);
   await guess.call("POST", "/api/auth/email-otp/send-verification-otp", { email: "asha@example.com", type: "sign-in" });
   const wrong = await guess.json("POST", "/api/auth/sign-in/email-otp", { email: "asha@example.com", otp: "000000" });
-  check("a wrong code does not", wrong.status >= 400 && (await guess.json("GET", "/v1/me")).status === 401);
+  check("a wrong code does not", wrong.status >= 400 && (await guess.json("GET", "/v1/me")).user === null);
   const code = /\d{6}/.exec(at.mail.at(-1)?.subject ?? "")?.[0] ?? "none";
   check("codes are not kept readable", !(await everything(at)).includes(code));
 
@@ -42,7 +42,7 @@ async function signingIn(at: World): Promise<void> {
   const cors = await asha.call("GET", "/v1/me", undefined, { origin: "https://evil.example" });
   check("or read what is theirs", cors.headers.get("access-control-allow-origin") !== "https://evil.example");
   await asha.call("POST", "/api/auth/sign-out", {});
-  check("signing out signs out", (await asha.json("GET", "/v1/me")).status === 401);
+  check("signing out signs out", (await asha.json("GET", "/v1/me")).user === null);
 }
 
 async function paying(at: World): Promise<void> {
@@ -188,14 +188,14 @@ async function leaving(at: World): Promise<void> {
   check("deleting has to be meant", (await nila.json("DELETE", "/v1/me", { confirm: "yes" })).status === 400);
   at.paddleDown = true;
   const blocked = await nila.json("DELETE", "/v1/me", { confirm: "nila@example.com" });
-  check("if the subscription cannot be cancelled nothing is deleted", blocked.status === 500 && (await nila.json("GET", "/v1/me")).status === 200);
+  check("if the subscription cannot be cancelled nothing is deleted", blocked.status === 500 && (await nila.json("GET", "/v1/me")).user !== null);
   at.paddleDown = false;
   const gone = await nila.json("DELETE", "/v1/me", { confirm: "nila@example.com" });
   check("then it is cancelled and all of it goes", gone.status === 200 && at.paddle.at(-1)?.path === "/subscriptions/sub_n/cancel");
   const left = await everything(at);
   check("no trace is left in any table", !left.includes("nila") && !left.includes(id) && !left.includes("Nila"), left.match(/.{40}nila.{20}/i)?.[0]);
   check("or in the bucket", (await (await at.mf.getR2Bucket("LINKS")).head(link)) === null);
-  check("and they are signed out", (await nila.json("GET", "/v1/me")).status === 401);
+  check("and they are signed out", (await nila.json("GET", "/v1/me")).user === null);
 }
 
 async function bare(): Promise<void> {

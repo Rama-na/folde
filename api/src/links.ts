@@ -53,7 +53,7 @@ links.get("/", async (c) => {
 links.post("/", async (c) => {
   const body = await readJson(c);
   const user = c.get("user");
-  const { plan } = await standing(c.env.DB, user.id);
+  const { plan } = await standing(c.env, user.id);
   if (!plan.links) return fail(c, 402, "Links are part of a paid plan.");
   const bytes = whole(body.bytes, 1, plan.links.bytes);
   const days = whole(body.days, 1, plan.links.days);
