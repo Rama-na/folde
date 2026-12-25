@@ -75,8 +75,9 @@ export const api = async <T>(method: string, path: string, body?: unknown): Prom
 /** For showing after a failure, whatever failed. */
 export const inWords = (error: unknown): string => (error instanceof ApiError ? error.message : "That did not work. Try again in a minute.");
 
-export async function refresh(): Promise<void> {
-  if (!services.account) return;
+/** Resolves to the plan somebody is on now, if anybody is signed in. */
+export async function refresh(): Promise<string | null> {
+  if (!services.account) return null;
   try {
     const offered = await api<Offered>("GET", "/v1/config");
     const me = await api<Me | { user: null }>("GET", "/v1/me");
@@ -84,6 +85,7 @@ export async function refresh(): Promise<void> {
   } catch {
     set({ state: "down", offered: account.offered, me: null });
   }
+  return account.me?.plan ?? null;
 }
 
 export const currentAccount = (): Account => account;

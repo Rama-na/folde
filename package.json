@@ -18,7 +18,7 @@
     "fixtures:pile": "tsx scripts/make-pile.ts",
     "build:static": "tsx scripts/check-release.ts && next build && tsx scripts/finish-static.ts",
     "build:server": "BUILD_TARGET=server next build",
-    "build:connected": "OUT_DIR=out-connected NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3331 NEXT_PUBLIC_API_URL=http://127.0.0.1:3492 NEXT_PUBLIC_GOOGLE_CLIENT_ID=test-client NEXT_PUBLIC_PADDLE_TOKEN=test_token sh -c 'next build && tsx scripts/finish-static.ts'",
+    "build:connected": "OUT_DIR=out-connected NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3331 NEXT_PUBLIC_API_URL=http://127.0.0.1:3492 NEXT_PUBLIC_GOOGLE_CLIENT_ID=test-client NEXT_PUBLIC_PAYMENTS=1 sh -c 'next build && tsx scripts/finish-static.ts'",
     "prebuild:connected": "npm run copy:pdfjs",
     "typecheck:connected": "tsc --noEmit -p tsconfig.connected.json",
     "test:connected": "tsx scripts/test-connected.ts",

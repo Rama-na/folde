@@ -33,7 +33,7 @@ CI is in `.github/workflows/ci.yml`.
 Word, offline, installing, sharing in, a page for each form.
 
 **Milestone 4.** Sending through Gmail, the API, the sent log, plans, teams, encrypted links, legal pages. All of it
-against stand-ins for Google, Paddle and Resend. Not built: Resend as a way to send documents, which the brief
+against stand-ins for Google, Razorpay and Resend. Not built: Resend as a way to send documents, which the brief
 calls optional and last.
 
 **Redesign.** Every screen. DESIGN.md is new. Two rounds of outside critique, from phone screenshots, acted on.
@@ -60,7 +60,10 @@ calls optional and last.
 | 7 MB for each email sent through Gmail | The ordinary address accepts more, but the ceiling has not been measured with a real account |
 | Email allowance is fair use, not a lock | Sending runs on the person's device. Links are enforced by the server |
 | Free accounts get Solo's allowance while billing is off | So the owner can use sending before selling it. **Do not announce sign-in before plans are on** |
-| Prices: Solo ₹99, Team ₹499 a month | The owner confirmed that their known customer pays 99 rupees, not dollars. ₹499 for five people is my proposal. Change `lib/plans.ts` and Paddle together |
+| Prices: Solo ₹99, Team ₹499 a month | The owner confirmed that their known customer pays 99 rupees, not dollars. ₹499 for five people is my proposal. Change `lib/plans.ts` and the Razorpay plans together |
+| Razorpay and not Paddle | The owner chose it. Paddle's fixed fee is about half of ₹99. The cost is that tax on each sale is the owner's to handle |
+| Moving up a plan is a new subscription at full price that day; moving down waits for the end | Razorpay cannot change a plan paid by UPI. The screen says so before the press |
+| Subscriptions run for 60 months | Razorpay wants a number of payments. The terms say five years |
 | Sign-in codes: 12 a minute for each network address | Phone networks put many people behind one. A code allows five guesses |
 | A file made to fit a form is called `name-under-200KB.pdf` | The refused one is in the same folder, and picking it again is a second rejection. A file that already fitted keeps its name, as does one whose name the form sets, and so do email attachments |
 | Writing is kept whole, with white round it | Trimming a signature to a form's shape cut its ends off |
@@ -77,12 +80,12 @@ In order. DEPLOY.md has the steps.
 4. A domain, after a trade mark check.
 5. A Google client, then verification for `gmail.send`. The slowest step.
 6. D1, R2 and the API's secrets. A Resend key for sign-in codes.
-7. A payment provider. At ₹99 Paddle's fixed fee takes about half, so decide that first (DEPLOY.md). Then a Paddle account, approved, with two prices and a webhook.
-8. One real email sent through Gmail, and one real purchase in Paddle's sandbox.
+7. A Razorpay account with Subscriptions, UPI switched on for them, two plans and a webhook. An accountant's word on GST.
+8. One real email sent through Gmail, and one purchase, move up and cancellation in Razorpay's test mode.
 
 ## Environment notes
 
-- Shell network: npm, GitHub and Google APIs are reachable. Paddle and Cloudflare are not. The exam portals were
+- Shell network: npm, GitHub and Google APIs are reachable. Cloudflare is not. `razorpay.com` was added to the same environment, for its documentation. The exam portals were
   added to the owner's "Ram-aura" cloud environment with their approval, for reading the notices.
 - `test:browser` needs `build:server`. `test:static`, `test:recovery` and `test:offline` need `build:static`.
   `test:connected` needs `build:connected` and `npm run bundle` in `api/`.

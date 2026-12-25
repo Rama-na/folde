@@ -98,6 +98,7 @@ const Trouble = ({ text }: { text: string | null }) =>
 
 function Usage({ me, billing }: { me: Me; billing: boolean }) {
   const [trouble, busy, attempt] = useAttempt();
+  const [stopping, setStopping] = useState(false);
   const { emails } = me.allowance;
   return (
     <section aria-label="Your plan">
@@ -118,30 +119,41 @@ function Usage({ me, billing }: { me: Me; billing: boolean }) {
       {me.role === "member" && <p className="mt-2 text-soft">You share this with your team.</p>}
       {me.subscription?.live && (
         <p className="mt-2 text-soft">
-          {me.subscription.ends ? `Cancelled. It works until ${day(me.subscription.ends)}.` : me.subscription.renews ? `Renews on ${day(me.subscription.renews)}.` : ""}
+          {me.subscription.ends ? `It works until ${day(me.subscription.ends)}, and then stops. No more payments are due.` : me.subscription.renews ? `Renews on ${day(me.subscription.renews)}.` : ""}
         </p>
       )}
-      {billing && me.subscription && (
-        <button
-          type="button"
-          className="link mt-1 min-h-[44px]"
-          disabled={busy}
-          onClick={() => {
-            const tab = window.open("", "billing");
-            void attempt(async () => {
-              try {
-                const { url } = await api<{ url: string }>("POST", "/v1/billing/portal");
-                if (tab) tab.location.href = url;
-                else location.href = url;
-              } catch (error) {
-                tab?.close();
-                throw error;
-              }
-            });
-          }}
-        >
-          Invoices, card and cancelling
-        </button>
+      {billing && me.role === "owner" && me.subscription?.live && !me.subscription.ends && (
+        stopping ? (
+          <div className="mt-3 grid gap-3">
+            <p>
+              No more payments will be taken. {planById(me.plan).name} keeps working until the end of the month you have paid for. This cannot be undone, but you can
+              choose a plan again after that.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                className="btn btn-line text-miss"
+                disabled={busy}
+                onClick={() =>
+                  void attempt(async () => {
+                    await api("POST", "/v1/billing/cancel", {});
+                    await refresh();
+                    setStopping(false);
+                  })
+                }
+              >
+                Cancel {planById(me.plan).name}
+              </button>
+              <button type="button" className="btn btn-plain" onClick={() => setStopping(false)}>
+                Keep it
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="link mt-1 min-h-[44px]" onClick={() => setStopping(true)}>
+            Cancel the plan
+          </button>
+        )
       )}
       <Trouble text={trouble} />
     </section>

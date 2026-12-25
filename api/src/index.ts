@@ -1,7 +1,8 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { createAuth } from "./auth";
-import { apply, billingProvider } from "./billing";
+import { PLANS } from "../../lib/plans";
+import { apply, billingProvider, LIVE } from "./billing";
 import { features, type Env } from "./env";
 import { log as record } from "../../lib/log";
 import { clearUp } from "./clean";
@@ -35,7 +36,7 @@ app.post("/v1/billing/events", async (c) => {
   const provider = billingProvider(c.env);
   const event = await provider.read(c.req.raw);
   if (!event) return fail(c, 401, "Not signed.");
-  return c.json({ result: await apply(c.env.DB, provider.name, event) });
+  return c.json({ result: await apply(c.env.DB, provider, event) });
 });
 
 /* Opening a link needs the link and nothing else. */
@@ -64,7 +65,7 @@ app.get("/v1/me", async (c) => {
   const { plan, payer, role } = await standing(c.env, user.id);
   const [used, subscription, people] = await Promise.all([
     usedThisMonth(db, payer),
-    db.prepare("SELECT plan, status, period_end, ends_at FROM subscription WHERE user_id = ?").bind(user.id).first<{ plan: string; status: string; period_end: number | null; ends_at: number | null }>(),
+    db.prepare(`SELECT ${LIVE} AS live, period_end, ends_at FROM subscription WHERE user_id = ?`).bind(user.id).first<{ live: number; period_end: number | null; ends_at: number | null }>(),
     role === "owner" && plan.people > 1
       ? db.prepare('SELECT u.id, u.name, u.email FROM member m JOIN "user" u ON u.id = m.user_id WHERE m.owner_id = ? ORDER BY m.joined_at').bind(user.id).all<{ id: string; name: string; email: string }>()
       : null,
@@ -75,7 +76,7 @@ app.get("/v1/me", async (c) => {
     allowance: { emails: plan.emails, links: c.env.LINKS ? plan.links : null },
     role,
     used,
-    subscription: subscription && { live: subscription.status === "live", renews: subscription.period_end, ends: subscription.ends_at },
+    subscription: subscription && { live: subscription.live === 1, renews: subscription.period_end, ends: subscription.ends_at },
     team: people?.results ?? null,
   });
 });
@@ -153,21 +154,24 @@ app.post("/v1/billing/checkout", async (c) => {
   const { plan } = await readJson(c);
   if (plan !== "solo" && plan !== "team") return fail(c, 400, "There is no such plan.");
   const user = c.get("user");
-  const provider = billingProvider(c.env);
-  const now = await c.env.DB.prepare("SELECT ref, plan FROM subscription WHERE user_id = ? AND status = 'live'").bind(user.id).first<{ ref: string; plan: string }>();
-  // Paying twice for two subscriptions is the mistake to prevent here.
-  if (now?.plan === plan) return fail(c, 409, "You are already on this plan.");
-  if (now) {
-    await provider.change(now.ref, plan);
-    return c.json({ changed: true });
-  }
-  return c.json({ url: await provider.checkout({ userId: user.id, email: user.email, plan }) });
+  const now = await c.env.DB.prepare(`SELECT plan, ends_at FROM subscription WHERE user_id = ? AND ${LIVE}`).bind(user.id).first<{ plan: "solo" | "team"; ends_at: number | null }>();
+  // Paying twice for one thing is the mistake to prevent here.
+  if (now?.plan === plan) return fail(c, 409, now.ends_at ? "You have already paid for this plan. You can choose it again when it ends." : "You are already on this plan.");
+  // Moving down would mean paying now for less than somebody already has.
+  if (now && now.plan === "team") return fail(c, 409, `Cancel ${PLANS.team.name} first. You can choose ${PLANS[plan].name} when it ends.`);
+  // Moving up is a new subscription. The old one is stopped once this one has been paid for.
+  return c.json({ url: await billingProvider(c.env).checkout({ userId: user.id, plan }) });
 });
 
-app.post("/v1/billing/portal", async (c) => {
-  const row = await c.env.DB.prepare("SELECT customer, ref FROM subscription WHERE user_id = ?").bind(c.get("user").id).first<{ customer: string; ref: string }>();
-  if (!row || !features(c.env).billing) return fail(c, 404, "There is no subscription on this account.");
-  return c.json({ url: await billingProvider(c.env).portal(row.customer, row.ref) });
+app.post("/v1/billing/cancel", async (c) => {
+  const id = c.get("user").id;
+  const row = await c.env.DB.prepare(`SELECT ref, ends_at FROM subscription WHERE user_id = ? AND ${LIVE}`).bind(id).first<{ ref: string; ends_at: number | null }>();
+  if (!row || !features(c.env).billing) return fail(c, 404, "There is no plan to cancel on this account.");
+  if (row.ends_at) return c.json({ ends: row.ends_at });
+  const ends = await billingProvider(c.env).cancel(row.ref);
+  // Written down here, because the provider says nothing more until the day it stops.
+  await c.env.DB.prepare("UPDATE subscription SET ends_at = ?1, changed_at = MAX(changed_at, ?2) WHERE user_id = ?3 AND ref = ?4").bind(ends, Date.now(), id, row.ref).run();
+  return c.json({ ends });
 });
 
 /* ------------------------------------------------------------------------ team */
@@ -234,7 +238,7 @@ app.delete("/v1/me", async (c) => {
   const { confirm } = await readJson(c);
   if (confirm !== email) return fail(c, 400, "Type your email address exactly to delete the account.");
   const db = c.env.DB;
-  const plan = await db.prepare("SELECT ref FROM subscription WHERE user_id = ? AND status = 'live'").bind(id).first<{ ref: string }>();
+  const plan = await db.prepare("SELECT ref FROM subscription WHERE user_id = ?").bind(id).first<{ ref: string }>();
   // First, because an account that is gone but still being charged is the worst outcome.
   // If the provider cannot be reached this throws, and nothing has been deleted.
   if (plan && features(c.env).billing) await billingProvider(c.env).cancelNow(plan.ref);

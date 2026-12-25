@@ -1,4 +1,5 @@
 import { PLANS, planById, type Plan } from "../../lib/plans";
+import { LIVE } from "./billing";
 import { features, type Env } from "./env";
 
 /** Whose plan somebody is on: their own, or the team they belong to. */
@@ -11,10 +12,10 @@ export interface Standing {
 
 export async function standing(env: Env, userId: string): Promise<Standing> {
   const db = env.DB;
-  const own = await db.prepare("SELECT plan FROM subscription WHERE user_id = ? AND status = 'live'").bind(userId).first<{ plan: string }>();
+  const own = await db.prepare(`SELECT plan FROM subscription WHERE user_id = ? AND ${LIVE}`).bind(userId).first<{ plan: string }>();
   if (own) return { plan: planById(own.plan), payer: userId, role: "owner" };
   const team = await db
-    .prepare("SELECT m.owner_id, s.plan FROM member m JOIN subscription s ON s.user_id = m.owner_id AND s.status = 'live' WHERE m.user_id = ?")
+    .prepare(`SELECT m.owner_id, s.plan FROM member m JOIN subscription s ON s.user_id = m.owner_id AND ${LIVE} WHERE m.user_id = ?`)
     .bind(userId)
     .first<{ owner_id: string; plan: string }>();
   if (team && planById(team.plan).people > 1) return { plan: planById(team.plan), payer: team.owner_id, role: "member" };

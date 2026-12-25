@@ -14,7 +14,7 @@ Paying for something must not quietly take that away, so there are two deploymen
   ┌──────────────────────────────┐       ┌─────────────────────────────┐
   │ every tool, on the device    │ ────▶ │ sign-in, plans, counts  D1  │
   │ works with no API at all     │       │ encrypted links         R2  │
-  └──────────────┬───────────────┘       │ payment events ◀── Paddle   │
+  └──────────────┬───────────────┘       │ payment events ◀── Razorpay │
                  │                       └─────────────────────────────┘
                  │ an email and its files, from the device
                  ▼
@@ -87,8 +87,8 @@ worker in the seconds between, the files are gone and the page asks for them aga
 
 `_headers` covers every response, including workers. Each page also gets a stricter one with
 fingerprints of its own inline scripts, because a static export cannot send a nonce.
-`connect-src` is `'self'` plus whatever was configured, and Paddle's script is allowed only on
-`/pay/`.
+`connect-src` is `'self'` plus whatever was configured. Paying adds nothing to it: that happens on
+Razorpay's own page.
 
 ### What the device remembers
 
@@ -129,7 +129,7 @@ passing through us, and strangers' documents arriving from an address nobody kno
 | `/api/auth/*` | Google sign-in, or a code by email. No passwords |
 | `GET /v1/me`, `DELETE /v1/me`, `GET /v1/export` | the account, deleting it, and a copy of all of it |
 | `/v1/sends`, `/v1/sends.csv` | the sent log |
-| `/v1/billing/checkout`, `/portal`, `/events` | Paddle |
+| `/v1/billing/checkout`, `/cancel`, `/events` | Razorpay |
 | `/v1/team/*` | inviting, joining, leaving |
 | `/v1/links/*` | encrypted links |
 
@@ -145,11 +145,21 @@ their browser to their own Gmail. The monthly allowance is therefore a fair-use 
 lock, and nothing depends on it being one. Links are different: the server enforces every limit
 on those.
 
-**Billing** goes through an interface (`api/src/billing.ts`) with Paddle behind it, so another
-provider is one file. An event is checked against its signature, acted on once however many times
-it arrives, and ignored if something newer has already been heard. A failed payment does not cut
-anybody off while Paddle is still retrying. If billing is not configured, a free account
-gets Solo's allowance, so that an owner can use sending before selling it.
+**Billing** goes through an interface (`api/src/billing.ts`) with Razorpay behind it, so another
+provider is one file. People pay on Razorpay's own page in a tab of its own, so no payment script
+runs here. An event is checked against its signature, acted on once however many times it arrives,
+and ignored if something newer has already been heard.
+
+- A person has one subscription. Moving up makes a new one, because Razorpay cannot change a plan
+  that is paid by UPI, and the old one is stopped when the new one is paid for. Paying in two tabs
+  ends the same way: whichever was made last is kept. If the old one cannot be stopped, the event is refused so that it comes again.
+- Cancelling is our own button, because Razorpay has no page for it. The end is written down by us,
+  since Razorpay says nothing more until that day. It is checked against the clock each time.
+- A failed payment does not cut anybody off while Razorpay is still retrying. Cancelling or pausing
+  in a UPI app keeps the plan to the end of what was paid for.
+
+If billing is not configured, a free account gets Solo's allowance, so that an owner can use sending
+before selling it.
 
 **Links.** `modules/links/seal.ts` encrypts in pieces with AES-256-GCM, with the name inside. The
 key is after the `#`, which browsers do not send. Opening counts before the bytes are handed
@@ -179,5 +189,5 @@ There is no analytics and no error reporting service.
 | `test:static`, `test:browser` | 26 journeys, phone and desktop | both builds, in Chromium |
 | `test:recovery` | cancelling, a worker dying, the policy, page weight | the static build |
 | `test:offline` | no connection, and sharing in | the static build |
-| `test:connected` | sending, signing in, links, teams, the API being down | the real API code, with **stand-ins** for Google and Paddle |
+| `test:connected` | sending, signing in, links, teams, the API being down | the real API code, with **stand-ins** for Google and Razorpay |
 | `npm test` in `api/` | every route, webhooks, limits, expiry | the real API bundle, in Miniflare |

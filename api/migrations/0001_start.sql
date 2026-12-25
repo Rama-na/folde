@@ -18,6 +18,7 @@ CREATE TABLE subscription (
   provider    TEXT NOT NULL,
   customer    TEXT NOT NULL,
   ref         TEXT NOT NULL,
+  made_at     INTEGER NOT NULL,          -- when it was made, so that the newer of two is kept
   period_end  INTEGER,
   ends_at     INTEGER,                   -- set when it has been cancelled but is still paid for
   changed_at  INTEGER NOT NULL           -- when the provider says it happened, not when we heard

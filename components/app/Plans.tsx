@@ -22,6 +22,7 @@ export function Plans({ current }: { current: string }) {
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [asking, setAsking] = useState<Plan | null>(null);
+  const [paying, setPaying] = useState<Plan | null>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -31,29 +32,34 @@ export function Plans({ current }: { current: string }) {
 
   const choose = async (plan: Plan): Promise<void> => {
     // In a tab of its own, so the files open in this one are not lost.
-    const changing = account.me?.role === "owner";
-    const tab = changing ? null : window.open("", "pay");
+    const tab = window.open("", "pay");
     setBusy(true);
     setTrouble(null);
     try {
-      const { url } = await api<{ url?: string; changed?: boolean }>("POST", "/v1/billing/checkout", { plan: plan.id });
-      if (url && tab) tab.location.href = url;
-      else if (url) location.href = url;
-      if (!url) say(`Changing to ${plan.name}. This takes a few seconds.`);
+      const { url } = await api<{ url: string }>("POST", "/v1/billing/checkout", { plan: plan.id });
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = url;
+      } else location.href = url;
+      setAsking(null);
+      setPaying(plan);
+      setBusy(false);
       // The payment provider tells our server, and that can take a moment.
-      for (let i = 0; i < 60 && alive.current; i++) {
+      for (let i = 0; i < 200 && alive.current; i++) {
         await new Promise((resolve) => setTimeout(resolve, 3_000));
         if (document.visibilityState !== "visible") continue;
-        await refresh();
+        if ((await refresh()) !== plan.id) continue;
+        say(`You are on ${plan.name}`);
+        break;
       }
+      setPaying(null);
     } catch (error) {
       tab?.close();
       setTrouble(inWords(error));
-    } finally {
       setBusy(false);
-      setAsking(null);
     }
   };
+  const mine = account.me?.role === "owner" ? PAID.find(({ id }) => id === current) : undefined;
 
   return (
     <div>
@@ -73,22 +79,31 @@ export function Plans({ current }: { current: string }) {
             {current === plan.id ? (
               <p className="mt-auto flex min-h-[48px] items-center font-semibold">Your plan</p>
             ) : account.state === "in" && account.me.role !== "member" ? (
-              asking === plan ? (
+              mine && PAID.indexOf(plan) < PAID.indexOf(mine) ? (
+                <p className="small mt-auto">To move to {plan.name}, cancel {mine.name}. You can choose {plan.name} when it ends.</p>
+              ) : asking === plan && mine ? (
                 <div className="mt-auto grid gap-2">
-                  <p className="small">Your card is charged or credited the difference now.</p>
+                  <p className="small">
+                    You pay {priceText(plan)} today and a new month starts. {mine.name} stops then, and its remaining days are not refunded.
+                  </p>
                   <button type="button" className="btn btn-go" disabled={busy} onClick={() => void choose(plan)}>
-                    Change to {plan.name}
+                    Pay for {plan.name}
                   </button>
                 </div>
               ) : (
-                <button type="button" className="btn btn-plain mt-auto" disabled={busy} onClick={() => (account.me.role === "owner" ? setAsking(plan) : void choose(plan))}>
-                  {account.me.role === "owner" ? `Change to ${plan.name}` : `Get ${plan.name}`}
+                <button type="button" className="btn btn-plain mt-auto" disabled={busy} onClick={() => (mine ? setAsking(plan) : void choose(plan))}>
+                  {mine ? `Change to ${plan.name}` : `Get ${plan.name}`}
                 </button>
               )
             ) : null}
           </li>
         ))}
       </ul>
+      {paying && (
+        <p role="status" className="mt-3 font-medium">
+          Razorpay&apos;s payment page is open in another tab. Pay there and come back here. {paying.name} starts by itself, usually within a minute.
+        </p>
+      )}
       {trouble && (
         <p role="alert" className="mt-3 font-medium text-miss">
           {trouble}

@@ -123,7 +123,7 @@ npm run test:all         # everything above
 
 (cd api && npm install && npm test)   # the server, in a local Cloudflare
 npm run build:connected
-npm run test:connected   # sending, signing in, links and teams, against stand-ins for Google and Paddle
+npm run test:connected   # sending, signing in, links and teams, against stand-ins for Google and Razorpay
 ```
 
 The browser tests are not extra. The Node suite says nothing about the browser's picture

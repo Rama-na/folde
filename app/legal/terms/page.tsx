@@ -33,7 +33,7 @@ export default function Terms() {
       </p>
 
       <h2>What a paid plan includes</h2>
-      <p>Prices are for a month, and any tax is shown before you pay. A plan renews each month until you cancel it.</p>
+      <p>Prices are for a month and include any tax. A plan renews each month until you cancel it, for up to five years. After that you choose again.</p>
       <ul>
         {PAID.map((plan) => (
           <li key={plan.id}>
@@ -48,7 +48,7 @@ export default function Terms() {
         yourself never stops. Google has limits of its own on how much a Gmail account can send, and they apply as well.
       </p>
       <p>
-        Payments are taken by Paddle, who is the seller of record and whose terms apply to the payment. The <a href="/legal/refunds/">refunds page</a> covers
+        You buy the plan from us, and Razorpay takes the payment for us. If you move to a larger plan you pay its price that day and a new month starts. The <a href="/legal/refunds/">refunds page</a> covers
         cancelling and getting money back.
       </p>
 

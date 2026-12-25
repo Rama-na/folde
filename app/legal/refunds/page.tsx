@@ -20,6 +20,7 @@ export default function Refunds() {
         Cancel from your account page at any time. There are no more payments, and your plan works until the end of the month you have paid for. After that you keep
         your account and your sent log, and everything that works on your own device stays free.
       </p>
+      <p>If you pay by UPI you can also cancel in your UPI app, under autopay or mandates.</p>
       <p>Deleting your account is different: it ends the plan the same day.</p>
 
       <h2>Refunds</h2>
@@ -34,12 +35,12 @@ export default function Refunds() {
           <strong>If you were charged by mistake</strong>, twice, or after cancelling, you get the wrong charge back.
         </li>
       </ul>
-      <p>We do not otherwise refund part of a month.</p>
+      <p>We do not otherwise refund part of a month. That includes the days left on a plan when you move to a larger one.</p>
 
       <h2>How to ask</h2>
       <p>
-        Write to <CompanyDetail of="supportEmail" /> from the address on your account and say what happened. We answer within 3 working days. Paddle, who took the
-        payment, returns the money the way you paid it. Banks usually take another 5 to 10 working days.
+        Write to <CompanyDetail of="supportEmail" /> from the address on your account and say what happened. We answer within 3 working days. The money goes back
+        the way you paid it, through Razorpay. Banks usually take another 5 to 10 working days.
       </p>
     </>
   );

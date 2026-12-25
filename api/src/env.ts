@@ -17,16 +17,17 @@ export interface Env {
   /** For sign-in codes and team invitations. */
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
-  PADDLE_API_KEY?: string;
-  PADDLE_WEBHOOK_SECRET?: string;
-  PADDLE_ENVIRONMENT?: "sandbox" | "production";
-  PADDLE_PRICE_SOLO?: string;
-  PADDLE_PRICE_TEAM?: string;
+  /** A key made in test mode takes test payments. There is no other switch. */
+  RAZORPAY_KEY_ID?: string;
+  RAZORPAY_KEY_SECRET?: string;
+  RAZORPAY_WEBHOOK_SECRET?: string;
+  RAZORPAY_PLAN_SOLO?: string;
+  RAZORPAY_PLAN_TEAM?: string;
 }
 
 export const features = (env: Env) => ({
   google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
   email: Boolean(env.RESEND_API_KEY && env.EMAIL_FROM),
-  billing: Boolean(env.PADDLE_API_KEY && env.PADDLE_WEBHOOK_SECRET && env.PADDLE_PRICE_SOLO && env.PADDLE_PRICE_TEAM),
+  billing: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET && env.RAZORPAY_PLAN_SOLO && env.RAZORPAY_PLAN_TEAM),
   links: Boolean(env.LINKS),
 });

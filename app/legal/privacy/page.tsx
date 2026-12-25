@@ -69,7 +69,7 @@ export default function Privacy() {
         <li>Cloudflare serves these pages and runs our server and its storage. Like any host, it sees the network address of whoever visits.</li>
         <li>Google, if you sign in with it or send with Gmail.</li>
         <li>Resend delivers sign-in codes, so it sees the address a code is sent to.</li>
-        <li>Paddle takes payments and is the seller on your receipt. Your card details go to Paddle and never to us.</li>
+        <li>Razorpay takes payments, on its own page. Your card or UPI details go to Razorpay and never to us. We tell it which plan you chose and an account number that means nothing outside {BRAND.name}, and it asks you for a phone number and an email address.</li>
       </ul>
       <p>We do not sell anything about you, and we do not use it to train anything.</p>
 
@@ -83,7 +83,7 @@ export default function Privacy() {
       <h2>Seeing it, and deleting it</h2>
       <p>
         Your account page has a button that saves everything we keep about you, and one that deletes it. Deleting removes your account, sent log and links straight
-        away and cancels your plan. Paddle keeps its own records of payments, as the law requires of it.
+        away and cancels your plan. Razorpay keeps its own records of payments, and we keep what tax law makes us keep.
       </p>
 
       <h2>Children</h2>

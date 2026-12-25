@@ -1,6 +1,6 @@
 /**
  * The Worker as it is deployed, running here with a real D1 and a real R2, and with
- * everybody it talks to replaced: Google, Paddle and the email sender.
+ * everybody it talks to replaced: Google, Razorpay and the email sender.
  */
 import { createHmac } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { convertV4MiniflareOptions, Miniflare, Response as FakeResponse } from "miniflare";
 
 const HERE = join(import.meta.dirname, "..");
-export const WEBHOOK_SECRET = "pdl_ntfset_test";
-export const PRICES = { solo: "pri_solo", team: "pri_team" };
+export const WEBHOOK_SECRET = "whsec_test";
+export const RAZORPAY_PLANS = { solo: "plan_solo", team: "plan_team" };
 
 export interface World {
   mf: Miniflare;
@@ -17,9 +17,12 @@ export interface World {
   site: string;
   /** Sign-in codes, by address, newest last. */
   mail: { to: string; subject: string; text: string }[];
-  paddle: { method: string; path: string; body: unknown }[];
+  /** What was asked of the payment provider. */
+  razorpay: { method: string; path: string; body: Record<string, unknown> | null }[];
+  /** How each subscription stands there. One it has not heard of is taken to be running. */
+  subscriptions: Map<string, string>;
   /** Make the payment provider unreachable. */
-  paddleDown: boolean;
+  razorpayDown: boolean;
   google: { scope: string | null }[];
   strangers: string[];
   sql(statement: string, ...values: unknown[]): Promise<Record<string, unknown>[]>;
@@ -30,7 +33,7 @@ export async function world(options: { port: number; site: string; bare?: boolea
   const bundle = join(HERE, "dist", "index.js");
   if (!existsSync(bundle)) throw new Error("No bundle. Run npm run bundle in api/ first.");
   const api = `http://127.0.0.1:${options.port}`;
-  const state = { mail: [] as World["mail"], paddle: [] as World["paddle"], google: [] as World["google"], strangers: [] as string[], paddleDown: false };
+  const state = { mail: [] as World["mail"], razorpay: [] as World["razorpay"], subscriptions: new Map<string, string>(), google: [] as World["google"], strangers: [] as string[], razorpayDown: false };
   const mf = new Miniflare(convertV4MiniflareOptions({
     port: options.port,
     host: "127.0.0.1",
@@ -49,8 +52,8 @@ export async function world(options: { port: number; site: string; bare?: boolea
         : {
             GOOGLE_CLIENT_ID: "test-client", GOOGLE_CLIENT_SECRET: "test-secret",
             RESEND_API_KEY: "re_test", EMAIL_FROM: "ReadyPDF <hello@example.com>",
-            PADDLE_API_KEY: "pdl_test", PADDLE_WEBHOOK_SECRET: WEBHOOK_SECRET, PADDLE_ENVIRONMENT: "sandbox",
-            PADDLE_PRICE_SOLO: PRICES.solo, PADDLE_PRICE_TEAM: PRICES.team,
+            RAZORPAY_KEY_ID: "rzp_test_key", RAZORPAY_KEY_SECRET: "rzp-secret", RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
+            RAZORPAY_PLAN_SOLO: RAZORPAY_PLANS.solo, RAZORPAY_PLAN_TEAM: RAZORPAY_PLANS.team,
           }),
     },
     outboundService: async (request) => {
@@ -60,12 +63,20 @@ export async function world(options: { port: number; site: string; bare?: boolea
         state.mail.push({ to: to[0], subject, text });
         return FakeResponse.json({ id: "1" });
       }
-      if (url.hostname === "sandbox-api.paddle.com") {
-        if (state.paddleDown) return new FakeResponse("down", { status: 503 });
-        state.paddle.push({ method: request.method, path: url.pathname, body: await request.json().catch(() => null) });
-        if (url.pathname === "/transactions") return FakeResponse.json({ data: { id: "txn_1", checkout: { url: `${options.site}/pay/?_ptxn=txn_1` } } });
-        if (url.pathname.endsWith("/portal-sessions")) return FakeResponse.json({ data: { urls: { general: { overview: "https://customer-portal.paddle.com/x" } } } });
-        return FakeResponse.json({ data: { id: "ok" } });
+      if (url.hostname === "api.razorpay.com") {
+        if (state.razorpayDown) return new FakeResponse("down", { status: 503 });
+        if (request.headers.get("Authorization") !== `Basic ${btoa("rzp_test_key:rzp-secret")}`) return new FakeResponse("no", { status: 401 });
+        const body = request.method === "POST" ? ((await request.json()) as Record<string, unknown>) : null;
+        state.razorpay.push({ method: request.method, path: url.pathname, body });
+        const [, , , ref = `sub_made${state.subscriptions.size + 1}`, doing] = url.pathname.split("/");
+        const before = state.subscriptions.get(ref) ?? (request.method === "POST" && !doing ? "created" : "active");
+        // As documented: what is over cannot be cancelled again.
+        if (doing === "cancel" && ["cancelled", "completed", "expired"].includes(before)) {
+          return FakeResponse.json({ error: { code: "BAD_REQUEST_ERROR", description: `Subscription is not cancellable in ${before} status.`, field: "status" } }, { status: 400 });
+        }
+        const status = doing === "cancel" && body?.cancel_at_cycle_end === false ? "cancelled" : before;
+        state.subscriptions.set(ref, status);
+        return FakeResponse.json({ id: ref, entity: "subscription", status, current_end: status === "created" ? null : MONTH_END(), ended_at: null, short_url: `https://rzp.io/rzp/${ref}` });
       }
       if (url.hostname === "oauth2.googleapis.com" && url.pathname === "/token") {
         const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -92,23 +103,43 @@ export async function world(options: { port: number; site: string; bare?: boolea
   });
 }
 
-/** A payment event, signed the way Paddle signs one. */
-export function signedEvent(event: object, options: { secret?: string; at?: number } = {}): { body: string; signature: string } {
-  const body = JSON.stringify(event);
-  const ts = Math.floor((options.at ?? Date.now()) / 1000);
-  const h1 = createHmac("sha256", options.secret ?? WEBHOOK_SECRET).update(`${ts}:${body}`).digest("hex");
-  return { body, signature: `ts=${ts};h1=${h1}` };
+/** In seconds, as Razorpay gives its times. */
+const MONTH_END = (): number => Math.floor(Date.now() / 1000) + 30 * 86_400;
+
+export interface PaymentEvent {
+  body: string;
+  headers: Record<string, string>;
 }
 
-export function subscriptionEvent(user: string, plan: keyof typeof PRICES, change: { id?: string; status?: string; at?: number; ref?: string; type?: string } = {}): object {
+/** A payment event, signed the way Razorpay signs one: the time is inside, the id is outside. */
+export function signedEvent(event: object, options: { secret?: string; id?: string } = {}): PaymentEvent {
+  const body = JSON.stringify(event);
   return {
-    event_id: change.id ?? `evt_${crypto.randomUUID()}`,
-    event_type: `subscription.${change.type ?? "updated"}`,
-    occurred_at: new Date(change.at ?? Date.now()).toISOString(),
-    data: {
-      id: change.ref ?? "sub_1", status: change.status ?? "active", customer_id: "ctm_1", custom_data: { user_id: user },
-      current_billing_period: { ends_at: new Date(Date.now() + 30 * 864e5).toISOString() }, scheduled_change: null, items: [{ price: { id: PRICES[plan] } }],
+    body,
+    headers: {
+      "X-Razorpay-Signature": createHmac("sha256", options.secret ?? WEBHOOK_SECRET).update(body).digest("hex"),
+      "x-razorpay-event-id": options.id ?? crypto.randomUUID(),
     },
+  };
+}
+
+export function subscriptionEvent(
+  user: string | null,
+  plan: keyof typeof RAZORPAY_PLANS | "something-else",
+  change: { status?: string; at?: number; ref?: string; type?: string; end?: number; made?: number } = {},
+): object {
+  const status = change.status ?? "active";
+  return {
+    entity: "event", account_id: "acc_1", event: `subscription.${change.type ?? (status === "active" ? "charged" : status)}`, contains: ["subscription"],
+    payload: {
+      subscription: {
+        entity: {
+          id: change.ref ?? "sub_1", entity: "subscription", plan_id: plan === "something-else" ? "plan_other" : RAZORPAY_PLANS[plan], customer_id: "cust_1", status,
+          current_end: change.end ? Math.floor(change.end / 1000) : MONTH_END(), notes: user === null ? [] : { user_id: user }, created_at: Math.floor((change.made ?? change.at ?? Date.now()) / 1000),
+        },
+      },
+    },
+    created_at: Math.floor((change.at ?? Date.now()) / 1000),
   };
 }
 

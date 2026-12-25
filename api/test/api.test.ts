@@ -1,11 +1,11 @@
 import { check, finish, section } from "../../scripts/check";
 import { PLANS } from "../../lib/plans";
-import { signed } from "../src/paddle";
-import { Person, signedEvent, subscriptionEvent, world, type World } from "./fake";
+import { signed } from "../src/razorpay";
+import { Person, signedEvent, subscriptionEvent, world, type PaymentEvent, type World } from "./fake";
 
 const SITE = "http://127.0.0.1:3499";
-const post = (at: World, event: { body: string; signature: string }): Promise<Response> =>
-  fetch(`${at.api}/v1/billing/events`, { method: "POST", headers: { "Paddle-Signature": event.signature }, body: event.body });
+const post = (at: World, event: PaymentEvent): Promise<Response> =>
+  fetch(`${at.api}/v1/billing/events`, { method: "POST", headers: event.headers, body: event.body });
 const everything = async (at: World): Promise<string> => {
   const tables = await at.sql("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'");
   return JSON.stringify(await Promise.all(tables.map(async ({ name }) => [name, await at.sql(`SELECT * FROM "${name as string}"`)])));
@@ -46,43 +46,121 @@ async function signingIn(at: World): Promise<void> {
   check("signing out signs out", (await asha.json("GET", "/v1/me")).user === null);
 }
 
+interface Mine {
+  plan: string;
+  subscription: { live: boolean; renews: number | null; ends: number | null } | null;
+}
+const DAY = 864e5;
+const mine = (person: Person): Promise<Mine> => person.json<Mine>("GET", "/v1/me");
+const stopped = (at: World, ref: string): boolean => at.subscriptions.get(ref) === "cancelled";
+
 async function paying(at: World): Promise<void> {
   section("paying");
   const ravi = new Person(at);
   const id = await ravi.signIn("ravi@example.com");
   const { url } = await ravi.json<{ url: string }>("POST", "/v1/billing/checkout", { plan: "solo" });
-  const sale = at.paddle.at(-1);
-  check("a checkout is made for the right plan and person", url.includes("_ptxn=txn_1") && JSON.stringify(sale?.body).includes("pri_solo") && JSON.stringify(sale?.body).includes(id));
-  check("nothing changes until the money does", (await ravi.json<{ plan: string }>("GET", "/v1/me")).plan === "free");
+  const sale = at.razorpay.at(-1);
+  check("a checkout is made for the right plan and person", url.startsWith("https://rzp.io/") && sale?.path === "/v1/subscriptions" && sale.body?.plan_id === "plan_solo" && JSON.stringify(sale.body.notes) === JSON.stringify({ user_id: id }));
+  check("the provider is not told their address", !JSON.stringify(sale).includes("ravi"));
+  check("nothing changes until the money does", (await mine(ravi)).plan === "free");
+  await post(at, signedEvent(subscriptionEvent(id, "solo", { status: "created", type: "authenticated" })));
+  check("nor when a payment has only been agreed to", (await mine(ravi)).plan === "free");
 
-  const event = signedEvent(subscriptionEvent(id, "solo", { id: "evt_a", at: Date.now() - 60_000 }));
+  const event = signedEvent(subscriptionEvent(id, "solo", { at: Date.now() - 60_000 }), { id: "evt_a" });
   const [first, second] = [await (await post(at, event)).json(), await (await post(at, event)).json()] as { result: string }[];
-  check("a payment event starts the plan", first.result === "done" && (await ravi.json<{ plan: string }>("GET", "/v1/me")).plan === "solo");
+  check("a payment event starts the plan", first.result === "done" && (await mine(ravi)).plan === "solo");
   check("the same event again changes nothing", second.result === "seen" && (await at.sql("SELECT * FROM billing_event WHERE id = 'evt_a'")).length === 1);
-  const twin = signedEvent(subscriptionEvent(id, "solo", { id: "evt_b", at: Date.now() - 50_000 }));
+  const twin = signedEvent(subscriptionEvent(id, "solo", { at: Date.now() - 50_000 }));
   const both = (await Promise.all((await Promise.all([post(at, twin), post(at, twin), post(at, twin)])).map((r) => r.json()))) as { result: string }[];
   check("nor do three at the same moment", both.filter(({ result }) => result === "done").length === 1 && both.every(({ result }) => result), JSON.stringify(both));
 
-  check("an unsigned event is refused", (await post(at, { ...event, signature: "" })).status === 401);
+  check("an unsigned event is refused", (await post(at, { ...event, headers: {} })).status === 401);
   check("so is one signed by somebody else", (await post(at, signedEvent(subscriptionEvent(id, "team"), { secret: "wrong" }))).status === 401);
-  check("so is one that was changed on the way", (await post(at, { ...event, body: event.body.replace("pri_solo", "pri_team") })).status === 401);
-  check("and an old one played back", (await post(at, signedEvent(subscriptionEvent(id, "team"), { at: Date.now() - 36e5 }))).status === 401);
-  check("no secret means nothing is trusted", !(await signed("{}", signedEvent({}, { secret: "" }).signature, "", Date.now())));
+  check("so is one that was changed on the way", (await post(at, { ...event, body: event.body.replace("plan_solo", "plan_team") })).status === 401);
+  check("no secret means nothing is trusted", !(await signed("{}", signedEvent({}, { secret: "" }).headers["X-Razorpay-Signature"], "")));
 
-  await post(at, signedEvent(subscriptionEvent(id, "team", { at: Date.now() - 86_400_000 })));
-  check("an event that arrives late does not undo a newer one", (await ravi.json<{ plan: string }>("GET", "/v1/me")).plan === "solo");
-  await post(at, signedEvent(subscriptionEvent(id, "team", { ref: "sub_old", status: "canceled" })));
-  check("nor does the end of a different subscription", (await ravi.json<{ plan: string }>("GET", "/v1/me")).plan === "solo");
-  check("an event for somebody who has gone is accepted and ignored", (await post(at, signedEvent(subscriptionEvent("nobody", "solo")))).status === 200);
+  await post(at, signedEvent(subscriptionEvent(id, "team", { at: Date.now() - DAY })));
+  check("an old event played back does not undo a newer one", (await mine(ravi)).plan === "solo");
+  await post(at, signedEvent(subscriptionEvent(id, "team", { ref: "sub_old", status: "cancelled" })));
+  check("nor does the end of a different subscription", (await mine(ravi)).plan === "solo");
+  const asked = at.razorpay.length;
+  const others = [await post(at, signedEvent(subscriptionEvent(null, "solo"))), await post(at, signedEvent(subscriptionEvent(id, "something-else", { ref: "sub_shop" })))];
+  check("something else sold through the same Razorpay account is left alone", others.every(({ status }) => status === 200) && at.razorpay.length === asked && (await mine(ravi)).plan === "solo");
+  await post(at, signedEvent(subscriptionEvent("nobody", "solo", { ref: "sub_ghost" })));
+  check("somebody who has deleted their account does not go on paying", stopped(at, "sub_ghost"));
 
   check("nobody can buy the same plan twice", (await ravi.json("POST", "/v1/billing/checkout", { plan: "solo" })).status === 409);
-  const change = await ravi.json<{ changed: boolean }>("POST", "/v1/billing/checkout", { plan: "team" });
-  check("another plan changes the subscription and does not add a second", change.changed && at.paddle.at(-1)?.method === "PATCH" && at.paddle.at(-1)?.path === "/subscriptions/sub_1");
-  await post(at, signedEvent(subscriptionEvent(id, "solo", { status: "past_due" })));
-  check("a failed card does not cut anybody off at once", (await ravi.json<{ plan: string }>("GET", "/v1/me")).plan === "solo");
-  check("there is a way to cancel", (await ravi.json<{ url: string }>("POST", "/v1/billing/portal")).url.startsWith("https://customer-portal"));
-  await post(at, signedEvent(subscriptionEvent(id, "solo", { status: "canceled", type: "canceled" })));
-  check("cancelling ends the plan", (await ravi.json<{ plan: string }>("GET", "/v1/me")).plan === "free");
+  await post(at, signedEvent(subscriptionEvent(id, "solo", { status: "pending" })));
+  check("a failed payment does not cut anybody off at once", (await mine(ravi)).plan === "solo");
+  await post(at, signedEvent(subscriptionEvent(id, "solo", { status: "halted", at: Date.now() + 1_000 })));
+  check("but it does when every retry has failed", (await mine(ravi)).plan === "free");
+}
+
+async function changing(at: World): Promise<void> {
+  section("changing and cancelling a plan");
+  const kavya = new Person(at);
+  const id = await kavya.signIn("kavya@example.com");
+  await post(at, signedEvent(subscriptionEvent(id, "solo", { ref: "sub_k1", at: Date.now() - DAY })));
+  const { url } = await kavya.json<{ url: string }>("POST", "/v1/billing/checkout", { plan: "team" });
+  check("moving up is paid for before anything stops", url.startsWith("https://rzp.io/") && !stopped(at, "sub_k1") && (await mine(kavya)).plan === "solo");
+
+  at.razorpayDown = true;
+  const upgraded = signedEvent(subscriptionEvent(id, "team", { ref: "sub_k2", at: Date.now() - 3_600_000 }));
+  check("if the old one cannot be stopped the event is asked for again", (await post(at, upgraded)).status === 500 && (await mine(kavya)).plan === "solo");
+  at.razorpayDown = false;
+  await post(at, upgraded);
+  check("then the new plan starts and the old one stops", (await mine(kavya)).plan === "team" && stopped(at, "sub_k1") && !stopped(at, "sub_k2"));
+  await post(at, signedEvent(subscriptionEvent(id, "solo", { ref: "sub_k1", at: Date.now() - DAY + 1_000 })));
+  await post(at, signedEvent(subscriptionEvent(id, "solo", { ref: "sub_k1", status: "cancelled" })));
+  check("and nothing late about the old one brings it back", (await mine(kavya)).plan === "team");
+
+  await post(at, signedEvent(subscriptionEvent(id, "team", { ref: "sub_k0", at: Date.now() - 2 * 3_600_000 })));
+  check("paying in two tabs leaves one subscription running", stopped(at, "sub_k0") && !stopped(at, "sub_k2") && (await mine(kavya)).plan === "team");
+  const down = await kavya.json<{ message: string }>("POST", "/v1/billing/checkout", { plan: "solo" });
+  check("moving down says how", down.status === 409 && /Cancel Team first/.test(down.message));
+
+  const { ends } = await kavya.json<{ ends: number }>("POST", "/v1/billing/cancel", {});
+  const after = await mine(kavya);
+  const ask = at.razorpay.at(-1);
+  check("cancelling stops the payments", ask?.path === "/v1/subscriptions/sub_k2/cancel" && ask.body?.cancel_at_cycle_end === true);
+  check("and keeps the plan to the end of the paid month", after.plan === "team" && after.subscription?.ends === ends && ends > Date.now() + 29 * DAY);
+  const calls = at.razorpay.length;
+  check("pressing it again is harmless", (await kavya.json("POST", "/v1/billing/cancel", {})).status === 200 && at.razorpay.length === calls);
+  await post(at, signedEvent(subscriptionEvent(id, "team", { ref: "sub_k2", type: "updated", at: Date.now() + 2_000 })));
+  check("a passing event does not undo the cancelling", (await mine(kavya)).subscription?.ends === ends);
+  await at.sql("UPDATE subscription SET ends_at = ? WHERE user_id = ?", Date.now() - 1, id);
+  check("when that day comes the plan stops, even if nobody tells us", (await mine(kavya)).plan === "free" && (await kavya.json("POST", "/v1/billing/cancel", {})).status === 404);
+
+  const hasty = new Person(at);
+  const fourth = await hasty.signIn("hasty@example.com");
+  await post(at, signedEvent(subscriptionEvent(fourth, "solo", { ref: "sub_h1", at: Date.now() - DAY })));
+  const paid = signedEvent(subscriptionEvent(fourth, "team", { ref: "sub_h2", at: Date.now() - 60_000 }));
+  await hasty.json("POST", "/v1/billing/cancel", {});
+  await post(at, paid);
+  check("cancelling the old plan before we hear of the new one does not lose the new one", (await mine(hasty)).plan === "team" && !stopped(at, "sub_h2") && stopped(at, "sub_h1"));
+  await post(at, signedEvent(subscriptionEvent(fourth, "team", { ref: "sub_h2", status: "halted", at: Date.now() + 1_000 })));
+  await post(at, signedEvent(subscriptionEvent(fourth, "solo", { ref: "sub_h1", at: Date.now() - DAY + 1_000 })));
+  check("late word about a stopped plan does not start it again when nothing else is running", (await mine(hasty)).plan === "free");
+
+  const upi = new Person(at);
+  const other = await upi.signIn("upi@example.com");
+  await post(at, signedEvent(subscriptionEvent(other, "solo", { ref: "sub_u", at: Date.now() - DAY })));
+  await post(at, signedEvent(subscriptionEvent(other, "solo", { ref: "sub_u", status: "cancelled" })));
+  const left = await mine(upi);
+  check("cancelling in a UPI app keeps what was paid for", left.plan === "solo" && (left.subscription?.ends ?? 0) > Date.now());
+  await post(at, signedEvent(subscriptionEvent(other, "solo", { ref: "sub_u", status: "cancelled", at: Date.now() + 2_000, end: Date.now() - 1_000 })));
+  check("and ends when the month does", (await mine(upi)).plan === "free");
+
+  const pause = new Person(at);
+  const third = await pause.signIn("pause@example.com");
+  await post(at, signedEvent(subscriptionEvent(third, "solo", { ref: "sub_p", at: Date.now() - DAY })));
+  await post(at, signedEvent(subscriptionEvent(third, "solo", { ref: "sub_p", status: "paused", at: Date.now() - 5_000 })));
+  const paused = (await mine(pause)).subscription?.ends;
+  await post(at, signedEvent(subscriptionEvent(third, "solo", { ref: "sub_p", type: "resumed" })));
+  check("pausing there gives an end, and resuming takes it away", Boolean(paused) && (await mine(pause)).subscription?.ends === null);
+  at.subscriptions.set("sub_p", "pending");
+  await pause.json("POST", "/v1/billing/cancel", {});
+  check("cancelling with a payment owing stops it that day", at.razorpay.at(-1)?.body?.cancel_at_cycle_end === false && (await mine(pause)).plan === "free");
 }
 
 async function sentLog(at: World): Promise<void> {
@@ -187,12 +265,12 @@ async function leaving(at: World): Promise<void> {
   const data = await (await nila.call("GET", "/v1/export")).text();
   check("everything kept about somebody can be taken away", ["nila@example.com", "Nila's label", "sub_n", link].every((text) => data.includes(text)));
   check("deleting has to be meant", (await nila.json("DELETE", "/v1/me", { confirm: "yes" })).status === 400);
-  at.paddleDown = true;
+  at.razorpayDown = true;
   const blocked = await nila.json("DELETE", "/v1/me", { confirm: "nila@example.com" });
   check("if the subscription cannot be cancelled nothing is deleted", blocked.status === 500 && (await nila.json("GET", "/v1/me")).user !== null);
-  at.paddleDown = false;
+  at.razorpayDown = false;
   const gone = await nila.json("DELETE", "/v1/me", { confirm: "nila@example.com" });
-  check("then it is cancelled and all of it goes", gone.status === 200 && at.paddle.at(-1)?.path === "/subscriptions/sub_n/cancel");
+  check("then it is cancelled and all of it goes", gone.status === 200 && stopped(at, "sub_n"));
   const left = await everything(at);
   check("no trace is left in any table", !left.includes("nila") && !left.includes(id) && !left.includes("Nila"), left.match(/.{40}nila.{20}/i)?.[0]);
   check("or in the bucket", (await (await at.mf.getR2Bucket("LINKS")).head(link)) === null);
@@ -212,7 +290,7 @@ async function bare(): Promise<void> {
 
 async function main(): Promise<void> {
   const at = await world({ port: 3490, site: SITE });
-  for (const step of [signingIn, paying, sentLog, linking, leaving]) {
+  for (const step of [signingIn, paying, changing, sentLog, linking, leaving]) {
     try {
       await step(at);
     } catch (error) {

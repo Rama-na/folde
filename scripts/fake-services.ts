@@ -1,5 +1,5 @@
 /**
- * Stand-ins for Google and Paddle, on the real addresses.
+ * Stand-ins for Google and Razorpay, on the real addresses.
  *
  * The browser is told that these hosts are this machine, so everything else is as it
  * would be: the content policy, the permission check before a cross-origin request, the
@@ -39,8 +39,6 @@ const GSI = `window.google = { accounts: { oauth2: { initTokenClient: (options) 
     ask.send();
   } }) } } };`.replace('fetch("/__consent").catch(() => 0);\n    ', "");
 
-const PADDLE = `window.Paddle = { Environment: { set() {} }, Initialize: (options) => { window.__paid = () => options.eventCallback({ name: "checkout.completed" }); } };`;
-
 export async function fakeServices(port: number): Promise<Services> {
   const dir = mkdtempSync(join(tmpdir(), "fake-"));
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=fake", "-keyout", join(dir, "key"), "-out", join(dir, "cert")], { stdio: "ignore" });
@@ -53,7 +51,8 @@ export async function fakeServices(port: number): Promise<Services> {
     const url = new URL(request.url ?? "/", `https://${request.authority}`);
     const script = (body: string): void => void response.writeHead(200, { "Content-Type": "text/javascript" }).end(body);
     if (url.hostname === "accounts.google.com" && url.pathname === "/gsi/client") return script(GSI);
-    if (url.hostname === "cdn.paddle.com") return script(PADDLE);
+    // Razorpay's own page, where somebody pays.
+    if (url.hostname === "rzp.io") return void response.writeHead(200, { "Content-Type": "text/html" }).end("<title>Pay</title><h1>Razorpay</h1>");
     if (url.hostname === "accounts.google.com" && url.pathname.startsWith("/o/oauth2")) {
       // Somebody pressing "Continue" in Google's window.
       const back = `${url.searchParams.get("redirect_uri")}?code=abc&state=${encodeURIComponent(url.searchParams.get("state") ?? "")}`;
@@ -100,7 +99,7 @@ export async function fakeServices(port: number): Promise<Services> {
     session.on("close", () => sessions.delete(session));
   });
   await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
-  const hosts = ["accounts.google.com", "gmail.googleapis.com", "cdn.paddle.com"];
+  const hosts = ["accounts.google.com", "gmail.googleapis.com", "rzp.io"];
   return Object.assign(state, {
     // No proxy, or the names would be looked up somewhere else and reach the real ones.
     args: ["--no-proxy-server", "--ignore-certificate-errors", `--host-resolver-rules=${hosts.map((host) => `MAP ${host}:443 127.0.0.1:${port}`).join(", ")}`],

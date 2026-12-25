@@ -8,34 +8,27 @@
  */
 export const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
-export const PADDLE_TOKEN = process.env.NEXT_PUBLIC_PADDLE_TOKEN ?? "";
 
 export const services = {
   gmail: GOOGLE_CLIENT_ID !== "",
   account: API_URL !== "",
-  payments: API_URL !== "" && PADDLE_TOKEN !== "",
+  payments: API_URL !== "" && process.env.NEXT_PUBLIC_PAYMENTS === "1",
 } as const;
 
 export interface Connections {
   connect: string[];
   script: string[];
   frame: string[];
-  style: string[];
 }
 
-/** `paying` is the one page that opens the payment window. No other page may. */
-export function allowedConnections(paying: boolean): Connections {
-  const allowed: Connections = { connect: [], script: [], frame: [], style: [] };
+/** Paying needs nothing here: it happens on the payment provider's own page, in its own tab. */
+export function allowedConnections(): Connections {
+  const allowed: Connections = { connect: [], script: [], frame: [] };
   if (services.gmail) {
     allowed.connect.push("https://gmail.googleapis.com", "https://accounts.google.com/gsi/");
     allowed.script.push("https://accounts.google.com/gsi/client");
     allowed.frame.push("https://accounts.google.com/gsi/");
   }
   if (services.account) allowed.connect.push(API_URL);
-  if (services.payments && paying) {
-    allowed.script.push("https://cdn.paddle.com/paddle/v2/paddle.js");
-    allowed.frame.push("https://buy.paddle.com", "https://sandbox-buy.paddle.com");
-    allowed.style.push("https://cdn.paddle.com");
-  }
   return allowed;
 }

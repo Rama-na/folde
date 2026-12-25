@@ -84,34 +84,44 @@ Each secret switches something on. Leave one out and that thing does not appear.
 |---|---|
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | sign in with Google (same client as above) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | sign in with a code by email. The sending domain has to be verified with Resend |
-| `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_PRICE_SOLO`, `PADDLE_PRICE_TEAM` | plans |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_SOLO`, `RAZORPAY_PLAN_TEAM` | plans |
 
 Then add `NEXT_PUBLIC_API_URL` to the site's build settings and build again.
 
 **Until plans are switched on, everybody who signs in gets Solo's allowance for nothing.** That is
 for trying it out. Do not announce sign-in before paying works unless that is what you want.
 
-## 4. Paddle
+## 4. Razorpay
 
-**Settle the provider first.** Paddle's published fee is 5% plus 50 US cents a payment, which is about
-half of ₹99. It has separate terms for small prices, so ask. An Indian provider such as Razorpay takes a
-few rupees instead, but then the tax on each sale is yours to handle. Another provider is one file,
-`api/src/billing.ts`, and the payment window on the site.
+You are the seller here, not Razorpay. GST on each sale, and an invoice for anybody who asks, are
+yours to deal with, so talk to an accountant before the first live payment. The site says that ₹99 and
+₹499 include any tax.
 
-Start in the sandbox. `PADDLE_ENVIRONMENT` in `api/wrangler.jsonc` is `sandbox` until you change it
-to `production`.
+Start in test mode. A key made in test mode takes test payments; there is no other switch.
 
-1. Two products with monthly prices: Solo ₹99 and Team ₹499. **They must match `lib/plans.ts`**,
-   which is what the site shows. Put their price ids in the two secrets.
-2. A notification destination: `<API address>/v1/billing/events`, with every `subscription.*`
-   event. Its secret is `PADDLE_WEBHOOK_SECRET`.
-3. Checkout → default payment link: `<site address>/pay/`.
-4. A client-side token, as `NEXT_PUBLIC_PADDLE_TOKEN` in the site's build settings.
+1. In the dashboard: Subscriptions → Plans. Make two, both monthly: Solo ₹99 and Team ₹499. **They
+   must match `lib/plans.ts`**, which is what the site shows. A plan cannot be edited later, only
+   replaced by a new one.
+2. **Ask Razorpay to switch on UPI for Subscriptions.** Their documentation calls it "early access".
+   Without it people can only pay by card. Subscriptions → Settings shows what is on.
+3. Account & Settings → API Keys: make a key.
+4. Webhooks → add `<API address>/v1/billing/events`, with a secret you make up and every
+   `subscription.*` event. Give it an alert email address: Razorpay switches a webhook off after a
+   day of failures, and then nobody's plan starts.
+5. Set the five secrets, deploy the API, then set `NEXT_PUBLIC_PAYMENTS=1` in the site's build
+   settings and build again.
 
-Buy both plans in the sandbox, change between them, and cancel. **This has only been tested
-against a stand-in:** Paddle could not be reached from where it was built, so the payment window
-itself, and the addresses the content policy allows for it (`lib/services.ts`), have not been seen
-working.
+Then, in test mode: buy Solo, move up to Team, and check in the dashboard that the Solo subscription
+was cancelled. Cancel Team and check that it says when it stops. Test cards are in Razorpay's
+documentation, and "Charge this now" in the dashboard plays the next month.
+
+Going live means live keys, a live webhook and two live plans, because none of them carry over.
+
+**This has only been tested against a stand-in** written from Razorpay's documentation. No real
+payment has been made, in test mode or otherwise.
+
+A refund is made by hand in the dashboard. If you also cancel the subscription there, the person
+keeps the plan until the end of the month they had paid for.
 
 ## Before any release
 

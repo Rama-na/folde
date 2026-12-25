@@ -21,18 +21,16 @@ const OUT = join(process.cwd(), process.env.OUT_DIR ?? "out");
 
 // A page for something this build is not connected to does not exist.
 if (!services.account) for (const page of ["s", "signed-in"]) rmSync(join(OUT, page), { recursive: true, force: true });
-if (!services.payments) rmSync(join(OUT, "pay"), { recursive: true, force: true });
 
-/** `paying` is only true for the page that opens the payment window. */
-const policy = (inline: string, paying: boolean): string => {
-  const { connect, script, frame, style } = allowedConnections(paying);
+const policy = (inline: string): string => {
+  const { connect, script, frame } = allowedConnections();
   return [
     "default-src 'none'",
     `script-src ${["'self'", ...script, inline].join(" ")}`,
     "worker-src 'self'",
     `connect-src ${["'self'", ...connect].join(" ")}`,
     "img-src 'self' blob: data:",
-    `style-src ${["'self' 'unsafe-inline'", ...style].join(" ")}`,
+    "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
     "media-src 'self' blob:",
     "manifest-src 'self'",
@@ -45,7 +43,7 @@ const policy = (inline: string, paying: boolean): string => {
 
 const headers = `# Written by scripts/finish-static.ts. Change it there.
 /*
-  Content-Security-Policy: ${policy("'unsafe-inline' 'wasm-unsafe-eval'", true)}; frame-ancestors 'none'
+  Content-Security-Policy: ${policy("'unsafe-inline' 'wasm-unsafe-eval'")}; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
@@ -75,7 +73,7 @@ for (const file of existsSync(OUT) ? pages(OUT) : []) {
     if (/\ssrc=/.test(attributes) || !body) continue;
     hashes.add(`'sha256-${createHash("sha256").update(body).digest("base64")}'`);
   }
-  const content = policy(["'wasm-unsafe-eval'", ...hashes].join(" "), file.startsWith(join(OUT, "pay")));
+  const content = policy(["'wasm-unsafe-eval'", ...hashes].join(" "));
   const tag = `<meta http-equiv="Content-Security-Policy" content="${content}"/>`;
   if (!html.includes("<head>")) throw new Error(`${file} has no <head> to put the policy in`);
   writeFileSync(file, html.replace("<head>", `<head>${tag}`));

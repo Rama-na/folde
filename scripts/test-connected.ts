@@ -1,7 +1,7 @@
 /**
  * The parts that need other people's services, against stand-ins for them: sending
  * through Gmail, signing in, paying, and encrypted links. The page and the API are the
- * real ones. Google, Paddle and the email sender are not, and only the owner's own
+ * real ones. Google, Razorpay and the email sender are not, and only the owner's own
  * credentials can prove those.
  *
  * Run `npm run build:connected` and `npm run bundle` in api/ first.
@@ -33,7 +33,7 @@ interface Heard {
 const known = (heard: Heard) => (request: Request): boolean => {
   const url = new URL(request.url());
   if (url.origin === API) heard.requests.push({ method: request.method(), path: url.pathname, body: request.postDataBuffer() });
-  return url.origin === API || ["accounts.google.com", "gmail.googleapis.com", "cdn.paddle.com"].includes(url.hostname);
+  return url.origin === API || ["accounts.google.com", "gmail.googleapis.com", "rzp.io"].includes(url.hostname);
 };
 
 async function signIn(app: App, { api }: Setting, email: string): Promise<void> {
@@ -46,7 +46,7 @@ async function signIn(app: App, { api }: Setting, email: string): Promise<void> 
 async function pay(api: World, email: string, plan: "solo" | "team"): Promise<Response[]> {
   const [{ id }] = await api.sql('SELECT id FROM "user" WHERE email = ?', email);
   const event = signedEvent(subscriptionEvent(id as string, plan, { ref: `sub_${id as string}` }));
-  const send = (): Promise<Response> => fetch(`${API}/v1/billing/events`, { method: "POST", headers: { "Paddle-Signature": event.signature }, body: event.body });
+  const send = (): Promise<Response> => fetch(`${API}/v1/billing/events`, { method: "POST", headers: event.headers, body: event.body });
   return [await send(), await send()];
 }
 /** Somebody who has already signed up and paid. */
@@ -86,11 +86,10 @@ const sending: Journey = async (setting, t) => {
   await app.sound("the plans");
 
   const [tab] = await Promise.all([app.page.waitForEvent("popup"), app.press("Get Solo")]);
-  await tab.waitForURL(/\/pay\//);
-  await tab.waitForFunction(() => "__paid" in window);
-  t.check("paying opens beside the files and not over them", app.page.url().endsWith("#/send") && setting.api.paddle.length > 0);
-  await tab.evaluate(() => (window as unknown as { __paid(): void }).__paid());
-  t.check("and says when it is done", await tab.getByText("Paid. Thank you").waitFor().then(() => true, () => false));
+  await tab.waitForURL("https://rzp.io/**");
+  t.check("paying opens beside the files and not over them", app.page.url().endsWith("#/send") && setting.api.razorpay.length > 0);
+  t.check("the payment page cannot reach back into this one", await tab.evaluate(() => window.opener === null));
+  t.check("and this one says where to pay and what happens next", await app.sees(/payment page is open in another tab/));
   const [first, second] = await pay(api, "asha@example.com", "solo");
   const results = [((await first.json()) as { result: string }).result, ((await second.json()) as { result: string }).result];
   t.check("the payment message delivered twice counts once", results.join() === "done,seen", results.join());
@@ -223,6 +222,25 @@ const google: Journey = async ({ browser }, t) => {
   await app.close();
 };
 
+const cancelling: Journey = async (setting, t) => {
+  const { browser, api } = setting;
+  await subscriber(api, "farah@example.com");
+  const app = await App.open(browser, SITE, t, { ...PHONE, serviceWorkers: "block" }, "/", known({ requests: [] }));
+  await app.go("account");
+  await signIn(app, setting, "farah@example.com");
+  t.check("the account says when it renews", await app.sees(/Renews on/));
+  await app.press("Change to Team");
+  t.check("moving up says what it costs and what is lost", await app.sees(/You pay ₹499 today and a new month starts. Solo stops then, and its remaining days are not refunded/));
+  await app.press("Cancel the plan");
+  t.check("cancelling says what happens first", await app.sees(/No more payments will be taken/));
+  await app.sound("about to cancel");
+  await app.press("Cancel Solo");
+  t.check("then it says until when it works", await app.sees(/It works until .* No more payments are due/));
+  t.check("and the provider was told", api.razorpay.some(({ path, body }) => path.endsWith("/cancel") && body?.cancel_at_cycle_end === true));
+  await app.sound("a cancelled plan");
+  await app.close();
+};
+
 const team: Journey = async (setting, t) => {
   const { browser, api } = setting;
   await subscriber(api, "dev@example.com", "team");
@@ -309,6 +327,7 @@ async function main(): Promise<void> {
     "signing in with Google": google,
     "an encrypted link": link,
     "a team": team,
+    "changing and cancelling": cancelling,
   };
   let failures = 0;
   // Each with a browser and a Google of its own, so they can all run at once.
