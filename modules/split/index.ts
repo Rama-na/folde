@@ -1,4 +1,5 @@
 import { PDFDocument } from "@cantoo/pdf-lib";
+import { assemble } from "@/modules/pdf/assemble";
 import { shrinkPdf, type ShrinkOptions } from "@/modules/shrink";
 import { formatBytes } from "@/lib/bytes";
 import { throwIfAborted } from "@/modules/shrink/types";
@@ -145,7 +146,10 @@ export async function splitToFit(
     throwIfAborted(signal);
     const [from, to] = queue.shift() as [number, number];
 
-    const extracted = await extractRange(doc, from, to);
+    const extracted =
+      from === 1 && to === pageCount
+        ? source
+        : await extractRange(doc, from, to);
     const shrunk = await shrinkPdf(extracted, target, options, signal);
 
     // Still over, and more than one page to work with: halve it and try again.
@@ -213,10 +217,7 @@ async function extractRange(
   from: number,
   to: number,
 ): Promise<Uint8Array> {
-  const out = await PDFDocument.create();
-  const indices = [];
-  for (let page = from; page <= to; page++) indices.push(page - 1);
-  const copied = await out.copyPages(doc, indices);
-  for (const page of copied) out.addPage(page);
-  return out.save({ useObjectStreams: true });
+  const takes = [];
+  for (let page = from; page <= to; page++) takes.push({ doc, page: page - 1 });
+  return (await assemble(takes)).bytes;
 }

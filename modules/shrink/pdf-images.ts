@@ -2,10 +2,12 @@ import {
   PDFDict,
   PDFDocument,
   PDFName,
+  PDFObject,
   PDFRawStream,
   PDFRef,
 } from "@cantoo/pdf-lib";
 import { effectiveDpi, scaleForDpi, type EffortPoint } from "./effort";
+import { readPicture, type Picture } from "@/modules/pdf/picture";
 import { type ImageCodec, throwIfAborted } from "./types";
 
 /**
@@ -17,10 +19,10 @@ import { type ImageCodec, throwIfAborted } from "./types";
  * gets the size down while leaving real text crisp, selectable and searchable —
  * which is the whole reason not to jump straight to rasterizing.
  *
- * Scope, deliberately narrow: only DCTDecode (JPEG) images are touched. Those are
- * what scanners and phone cameras produce, so they are the bytes that matter. Images
- * in other filters are left exactly as they are rather than risked — see the skip
- * rules in `shouldProcess` for why each one is excluded.
+ * Two kinds of picture are touched: JPEGs, which is what scanners and phone cameras
+ * produce, and plain zipped pixels, which is what Word and screenshots produce.
+ * Anything whose colours are not certain is left exactly as it is. The rules, and the
+ * reason for each, are in `modules/pdf/picture`.
  *
  * The work is organised as a *session* because hitting a byte target takes several
  * encode passes. Parsing the PDF is the expensive step that does not depend on the
@@ -33,11 +35,13 @@ const MIN_IMAGE_BYTES = 4 * 1024;
 
 interface Slot {
   ref: PDFRef;
-  key: string;
   dict: PDFDict;
   /** The stream as it was loaded, restored after every probe. */
   original: PDFRawStream;
-  contents: Uint8Array;
+  /** Bytes it takes up now, which a replacement has to beat. */
+  storedSize: number;
+  picture: Picture;
+  colourSpace: PDFObject;
   widthPx: number;
   heightPx: number;
   /** Width in points of the page this image appears on, for the DPI estimate. */
@@ -133,7 +137,16 @@ export async function openDownsampleSession(
         // back the same size it went in. On the fixture corpus that was 26 of the 92
         // megapixels a single file cost, spent to learn nothing, every time. A phone
         // pays for that in seconds.
-        if (scale >= NO_GAIN_SCALE && point.quality >= NO_GAIN_QUALITY) continue;
+        //
+        // Zipped pixels are the exception: turning those into a JPEG at full size is
+        // most of the saving there is.
+        if (
+          slot.picture.kind === "jpeg" &&
+          scale >= NO_GAIN_SCALE &&
+          point.quality >= NO_GAIN_QUALITY
+        ) {
+          continue;
+        }
 
         const width = Math.max(1, Math.round(slot.widthPx * scale));
         const height = Math.max(1, Math.round(slot.heightPx * scale));
@@ -141,12 +154,16 @@ export async function openDownsampleSession(
 
         let encoded: Uint8Array;
         try {
-          encoded = await codec.transcodeJpeg(slot.contents, {
-            width,
-            height,
-            quality: point.quality,
-            sourceType: "image/jpeg",
-          });
+          const { quality } = point;
+          encoded =
+            slot.picture.kind === "jpeg"
+              ? await codec.transcodeJpeg(slot.picture.bytes, {
+                  width,
+                  height,
+                  quality,
+                  sourceType: "image/jpeg",
+                })
+              : await codec.encodePixels(slot.picture.read(), { width, height, quality });
         } catch {
           // A single undecodable image must not fail the whole document. Leaving
           // it costs bytes; dropping it would corrupt someone's paperwork.
@@ -155,7 +172,7 @@ export async function openDownsampleSession(
 
         // Never accept a re-encode that made things worse. Recompressing an
         // already-heavily-compressed JPEG routinely does exactly that.
-        if (encoded.length >= slot.contents.length) continue;
+        if (encoded.length >= slot.storedSize) continue;
 
         replacements.push({
           slot,
@@ -195,9 +212,7 @@ function buildImageStream(
   dict.set(PDFName.of("Length"), doc.context.obj(encoded.length));
   dict.set(PDFName.of("Filter"), PDFName.of("DCTDecode"));
   dict.set(PDFName.of("BitsPerComponent"), doc.context.obj(8));
-  // Both codecs emit baseline RGB JPEG, so the colour space is known regardless of
-  // what the original declared.
-  dict.set(PDFName.of("ColorSpace"), PDFName.of("DeviceRGB"));
+  dict.set(PDFName.of("ColorSpace"), slot.colourSpace);
   dict.delete(PDFName.of("DecodeParms"));
 
   return PDFRawStream.of(dict, encoded);
@@ -218,79 +233,40 @@ function collectSlots(doc: PDFDocument): Slot[] {
   const slots: Slot[] = [];
   const seen = new Set<string>();
 
-  for (const page of doc.getPages()) {
-    const pageWidthPt = page.getWidth();
-    const resources = page.node.Resources();
-    if (!resources) continue;
-
-    const xObjects = resources.lookupMaybe(PDFName.of("XObject"), PDFDict);
-    if (!xObjects) continue;
+  const visit = (resources: PDFDict | undefined, pageWidthPt: number, depth: number): void => {
+    const xObjects = resources?.lookup(PDFName.of("XObject"));
+    if (!(xObjects instanceof PDFDict) || depth > 8) return;
 
     for (const [, value] of xObjects.entries()) {
-      if (!(value instanceof PDFRef)) continue;
-      const key = value.toString();
-      if (seen.has(key)) continue;
-
+      if (!(value instanceof PDFRef) || seen.has(value.toString())) continue;
+      seen.add(value.toString());
       const stream = doc.context.lookup(value);
       if (!(stream instanceof PDFRawStream)) continue;
-      if (!shouldProcess(stream.dict)) continue;
 
-      const widthPx = numberEntry(stream.dict, "Width");
-      const heightPx = numberEntry(stream.dict, "Height");
-      if (!widthPx || !heightPx) continue;
+      // Phones and scanner apps often wrap the page's picture in a form of its own.
+      if (stream.dict.lookup(PDFName.of("Subtype")) === PDFName.of("Form")) {
+        const inner = stream.dict.lookup(PDFName.of("Resources"));
+        if (inner instanceof PDFDict) visit(inner, pageWidthPt, depth + 1);
+        continue;
+      }
 
-      const contents = stream.getContents();
-      if (contents.length < MIN_IMAGE_BYTES) continue;
-
-      seen.add(key);
+      if (stream.getContentsSize() < MIN_IMAGE_BYTES) continue;
+      const readable = readPicture(stream);
+      if (!readable) continue;
       slots.push({
         ref: value,
-        key,
         dict: stream.dict,
         original: stream,
-        contents,
-        widthPx,
-        heightPx,
+        storedSize: stream.getContentsSize(),
+        picture: readable.picture,
+        colourSpace: readable.colourSpace,
+        widthPx: readable.width,
+        heightPx: readable.height,
         pageWidthPt,
       });
     }
-  }
+  };
 
+  for (const page of doc.getPages()) visit(page.node.Resources(), page.getWidth(), 0);
   return slots;
-}
-
-function shouldProcess(dict: PDFDict): boolean {
-  if (nameEntry(dict, "Subtype") !== "Image") return false;
-
-  // Only raw JPEG streams. Anything else would have to be inflated and interpreted
-  // against its colour space first, which is a different and much larger job.
-  if (nameEntry(dict, "Filter") !== "DCTDecode") return false;
-
-  // A /Decode array remaps sample values — most often to invert a CMYK scan. Our
-  // re-encode emits DeviceRGB and would drop that remapping, turning the image into
-  // a photographic negative. A slightly larger file beats an inverted Aadhaar scan.
-  if (dict.has(PDFName.of("Decode"))) return false;
-
-  // CMYK JPEGs from print workflows carry an Adobe APP14 marker whose inversion
-  // convention the browser and sharp disagree about. Left alone on purpose.
-  if (nameEntry(dict, "ColorSpace") === "DeviceCMYK") return false;
-
-  // A stencil mask is 1-bit and not meaningfully a photograph.
-  if (dict.has(PDFName.of("ImageMask"))) return false;
-
-  return true;
-}
-
-function nameEntry(dict: PDFDict, key: string): string | null {
-  const value = dict.get(PDFName.of(key));
-  return value instanceof PDFName ? value.asString().replace(/^\//, "") : null;
-}
-
-function numberEntry(dict: PDFDict, key: string): number | null {
-  const value = dict.get(PDFName.of(key));
-  if (value && "asNumber" in value && typeof value.asNumber === "function") {
-    const n = (value as { asNumber(): number }).asNumber();
-    return Number.isFinite(n) && n > 0 ? n : null;
-  }
-  return null;
 }

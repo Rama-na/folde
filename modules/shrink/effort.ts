@@ -92,26 +92,31 @@ export interface ImageEffortPoint {
 /** Past this the image is too small for a form that also checks pixel dimensions. */
 export const MIN_LONG_EDGE_PX = 400;
 
-const MIN_SCALE = 0.2;
-
-export function imageEffortPoint(effort: number): ImageEffortPoint {
+/**
+ * Map effort to a scale and a quality for an image of this size.
+ *
+ * The far end of the curve is the pixel floor itself, whatever the image started at.
+ * It used to be a fixed fifth of the original, which for a 4000-pixel phone photo is
+ * 800 pixels: twice the floor, and the reason some photos were refused that would
+ * have fitted. Scale falls geometrically, so each step costs the same proportion of
+ * detail whether the photo is 1000 pixels wide or 8000.
+ */
+export function imageEffortPoint(effort: number, longEdge: number): ImageEffortPoint {
   const t = clamp01(effort);
-  const scale = 1 - t * (1 - MIN_SCALE);
-
+  const smallest = longEdge > MIN_LONG_EDGE_PX ? MIN_LONG_EDGE_PX / longEdge : 1;
   const qt = Math.max(0, (t - 0.5) / 0.5);
   const quality = MAX_QUALITY - qt * (MAX_QUALITY - MIN_QUALITY);
-
-  return { scale: round2(scale), quality: round2(quality) };
+  return { scale: smallest ** t, quality: round2(quality) };
 }
 
 /**
  * Apply a scale to an image without shrinking it past usefulness.
  *
- * Portals that cap a photograph at 50 KB usually also demand a minimum pixel size —
- * 200x230 is the common one — and reject anything under it. A file that hits the byte
- * target and is refused for being too small has solved nothing, so the long edge has a
- * floor. An image already below the floor is never scaled further, and nothing is ever
- * scaled up: enlarging a photo adds bytes and no detail.
+ * Portals that cap a photograph at 50 KB usually also demand a minimum pixel size
+ * and reject anything under it. A file that hits the byte target and is refused for
+ * being too small has solved nothing, so the long edge has a floor. An image already
+ * below the floor is never scaled further, and nothing is ever scaled up: enlarging a
+ * photo adds bytes and no detail.
  */
 export function scaledSize(
   width: number,

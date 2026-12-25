@@ -1,4 +1,6 @@
 import { PDFDocument, PDFName } from "@cantoo/pdf-lib";
+import { dropUnreachable } from "@/modules/pdf/reachable";
+import { isSigned, retireSignatures } from "@/modules/pdf/signature";
 
 /**
  * Rung 1 — structural shrink. Nothing a reader can see changes.
@@ -26,6 +28,8 @@ export async function losslessShrinkPdf(
 
   doc.catalog.delete(PDFName.of("Metadata"));
   doc.context.trailerInfo.Info = undefined;
+  retireSignatures(doc);
+  dropUnreachable(doc);
 
   return doc.save({ useObjectStreams: true });
 }
@@ -38,7 +42,7 @@ export async function losslessShrinkPdf(
  */
 export async function inspectPdf(
   source: Uint8Array,
-): Promise<{ ok: true; pages: number } | { ok: false; reason: string }> {
+): Promise<{ ok: true; pages: number; signed: boolean } | { ok: false; reason: string }> {
   try {
     const doc = await PDFDocument.load(source, {
       ignoreEncryption: true,
@@ -53,7 +57,7 @@ export async function inspectPdf(
           "This PDF is password-protected. Remove the password and try again.",
       };
     }
-    return { ok: true, pages };
+    return { ok: true, pages, signed: isSigned(doc) };
   } catch {
     return {
       ok: false,

@@ -1,4 +1,4 @@
-import { PDFDocument } from "@cantoo/pdf-lib";
+import { assemble, type Take } from "@/modules/pdf/assemble";
 import { open } from "./pages";
 import { produced, refused, type ToolResult } from "./types";
 
@@ -25,7 +25,7 @@ export async function mergePdfs(
     return refused("Merging needs at least two PDFs.");
   }
 
-  const out = await PDFDocument.create();
+  const takes: Take[] = [];
   const skipped: { name: string; reason: string }[] = [];
   let merged = 0;
 
@@ -35,8 +35,7 @@ export async function mergePdfs(
       skipped.push({ name: input.name, reason: opened.reason });
       continue;
     }
-    const pages = await out.copyPages(opened.doc, opened.doc.getPageIndices());
-    for (const page of pages) out.addPage(page);
+    for (const page of opened.doc.getPageIndices()) takes.push({ doc: opened.doc, page });
     merged += 1;
   }
 
@@ -59,8 +58,9 @@ export async function mergePdfs(
     };
   }
 
+  const { bytes, notes } = await assemble(takes);
   return {
-    ...produced(await out.save({ useObjectStreams: true })),
+    ...produced(bytes, notes),
     ...(skipped.length > 0 ? { skipped } : {}),
   };
 }

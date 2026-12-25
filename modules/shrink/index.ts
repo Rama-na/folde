@@ -1,4 +1,5 @@
 import { detectType, isImage, type FileKind } from "@/lib/file-type";
+import { stripPhoto } from "@/modules/images/metadata";
 import { effortPoint, MAX_DPI, MIN_DPI } from "./effort";
 import { openImageSession } from "./image";
 import { inspectPdf, losslessShrinkPdf } from "./lossless";
@@ -38,6 +39,14 @@ export interface ShrinkOptions {
   /** Omit to stop the ladder at rung 2 and refuse rather than lose text. */
   rasterizer?: Rasterizer;
   maxProbes?: number;
+
+  /**
+   * Photos must come out as JPEG even when they already fit.
+   *
+   * True for a portal, which names the format as well as the size and rejects a PNG
+   * without saying that was why. False for email, where any picture will do.
+   */
+  jpegOnly?: boolean;
   /**
    * Where the ladder has got to inside a single file.
    *
@@ -158,6 +167,10 @@ export async function shrinkPdf(
   }
 
   throwIfAborted(signal);
+  const changed = {
+    ...base,
+    ...(inspected.signed ? { notes: [SIGNED_NOTE] } : {}),
+  };
 
   // Rung 1. Always run it: later rungs then start from a tidy document.
   options.onStage?.("tidying it up");
@@ -173,7 +186,7 @@ export async function shrinkPdf(
 
   if (lossless.length <= target) {
     return {
-      ...base,
+      ...changed,
       ok: true,
       bytes: lossless,
       size: lossless.length,
@@ -222,7 +235,7 @@ export async function shrinkPdf(
       signal,
     );
     if (downsampled.best) {
-      return { ...base, ...downsampled.best, ok: true };
+      return { ...changed, ...downsampled.best, ok: true };
     }
     if (downsampled.closest.size < closest.size) closest = downsampled.closest;
   }
@@ -262,18 +275,21 @@ export async function shrinkPdf(
       signal,
     );
     if (rasterized.best) {
-      return { ...base, ...rasterized.best, ok: true };
+      return { ...changed, ...rasterized.best, ok: true };
     }
     if (rasterized.closest.size < closest.size) closest = rasterized.closest;
   }
 
   return {
-    ...base,
+    ...changed,
     ...closest,
     ok: false,
     shortfall: explainShortfall(closest.size, target, !options.rasterizer),
   };
 }
+
+const SIGNED_NOTE =
+  "This was digitally signed. Making it smaller changes it, which ends the signature, so only its mark is kept.";
 
 function explainShortfall(
   achieved: number,
@@ -291,15 +307,36 @@ function explainShortfall(
 }
 
 /**
+ * Hand a photo back as it is, minus what it says about its owner.
+ *
+ * Phones write the make, the time and often the place into every picture. That goes,
+ * and the compressed picture data is copied across untouched. See
+ * `modules/images/metadata`.
+ */
+export function leavePhoto(source: Uint8Array): { bytes: Uint8Array; notes?: string[] } {
+  const bytes = stripPhoto(source, detectType(source).kind);
+  return bytes.length < source.length || !sameBytes(bytes, source)
+    ? { bytes, notes: [METADATA_NOTE] }
+    : { bytes: source };
+}
+
+const METADATA_NOTE =
+  "Hidden details such as where and when it was taken were removed. The picture is unchanged.";
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a === b || (a.length === b.length && a.every((byte, i) => byte === b[i]));
+}
+
+/**
  * Shrink a photograph to fit `target` bytes.
  *
- * Two rungs. A file already under the target comes back untouched — the same rule as
- * everywhere else, and the one that matters most here, since a 40 KB signature asked
- * to reach 50 KB should never be re-encoded at all. Otherwise the same target search
- * used for PDFs runs along the image effort curve.
+ * Two rungs. A photo already under the target is never re-encoded, the same rule as
+ * everywhere else and the one that matters most here, since a 40 KB signature asked to
+ * reach 50 KB would lose quality for nothing. Otherwise the same target search used
+ * for PDFs runs along the image effort curve, and what comes out is always JPEG.
  *
- * Output is always JPEG. `textPreserved` is always true: there was never text to
- * lose, so a photograph never triggers the warning a rasterized PDF does.
+ * The exception is a portal and a picture that is not a JPEG. It would be refused for
+ * its format however small it is, so it is converted.
  */
 export async function shrinkImage(
   source: Uint8Array,
@@ -311,12 +348,13 @@ export async function shrinkImage(
   const originalSize = source.length;
   const base = { target, originalSize };
 
-  if (originalSize <= target) {
+  const untouched = leavePhoto(source);
+  if (untouched.bytes.length <= target && (!options.jpegOnly || sourceType === "image/jpeg")) {
     return {
       ...base,
+      ...untouched,
       ok: true,
-      bytes: source,
-      size: originalSize,
+      size: untouched.bytes.length,
       rung: "passthrough",
       textPreserved: true,
     };

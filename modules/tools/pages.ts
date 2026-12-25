@@ -1,4 +1,5 @@
-import { PDFDocument, degrees } from "@cantoo/pdf-lib";
+import { PDFDocument } from "@cantoo/pdf-lib";
+import { assemble } from "@/modules/pdf/assemble";
 import {
   produced,
   refused,
@@ -11,9 +12,8 @@ import {
  *
  * The single primitive behind reordering, rotating and deleting. See `PagePlan`.
  *
- * Pages are copied rather than mutated in place, so the output carries only what the
- * plan asked for — a deleted page leaves nothing behind, which matters when the
- * reason somebody deleted it was that it had their bank details on it.
+ * A deleted page leaves nothing behind, which matters when the reason somebody
+ * deleted it was that it had their bank details on it. See `modules/pdf/assemble`.
  */
 export async function rebuildPdf(
   source: Uint8Array,
@@ -35,22 +35,10 @@ export async function rebuildPdf(
     );
   }
 
-  const out = await PDFDocument.create();
-  const copied = await out.copyPages(
-    doc,
-    plan.map((p) => p.from - 1),
+  const { bytes, notes } = await assemble(
+    plan.map((p) => ({ doc, page: p.from - 1, rotate: p.rotate })),
   );
-  for (const [i, page] of copied.entries()) {
-    const turn = plan[i].rotate ?? 0;
-    if (turn !== 0) {
-      // Added to whatever the page already had. A scan that arrived sideways is
-      // already at 90, and setting rather than adding would silently undo that.
-      page.setRotation(degrees((page.getRotation().angle + turn) % 360));
-    }
-    out.addPage(page);
-  }
-
-  return produced(await out.save({ useObjectStreams: true }));
+  return produced(bytes, notes);
 }
 
 /**

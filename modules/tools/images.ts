@@ -1,29 +1,14 @@
 import { PDFDocument } from "@cantoo/pdf-lib";
-import { detectType } from "@/lib/file-type";
+import { addImagePage, type PageFit } from "@/modules/images/page";
 import type { RenderPages } from "@/modules/shrink/types";
 import { produced, refused, type ToolResult } from "./types";
 
-/**
- * A4 in PDF points, and the margin a printer will not eat.
- *
- * Photographs of documents are the input here almost every time — a rent agreement
- * shot on a phone, a marksheet, a signature on paper — and what they are wanted for
- * is a portal that asks for a PDF or a printer. Both want a page, not a canvas the
- * shape of somebody's camera sensor.
- */
-const A4 = { width: 595.28, height: 841.89 };
-const MARGIN = 28;
+export type { PageFit };
 
 export interface ImageInput {
   name: string;
   bytes: Uint8Array;
 }
-
-export type PageFit =
-  /** One A4 page per image, the image centred and scaled to fit inside a margin. */
-  | "a4"
-  /** The page is exactly the image. No margin, no rescaling, nothing added. */
-  | "image";
 
 /**
  * Photographs into a PDF, one per page, in the order given.
@@ -44,62 +29,8 @@ export async function imagesToPdf(
   const skipped: { name: string; reason: string }[] = [];
 
   for (const input of inputs) {
-    const { kind } = detectType(input.bytes);
-    if (kind !== "jpeg" && kind !== "png") {
-      skipped.push({
-        name: input.name,
-        reason:
-          kind === "heic"
-            ? "This is an iPhone HEIC photo. Set Camera → Formats → Most Compatible, or shrink it here first to turn it into a JPEG."
-            : "This is not a JPEG or a PNG.",
-      });
-      continue;
-    }
-
-    try {
-      const image =
-        kind === "jpeg"
-          ? await out.embedJpg(input.bytes)
-          : await out.embedPng(input.bytes);
-
-      if (fit === "image") {
-        const page = out.addPage([image.width, image.height]);
-        page.drawImage(image, {
-          x: 0,
-          y: 0,
-          width: image.width,
-          height: image.height,
-        });
-        continue;
-      }
-
-      const page = out.addPage([A4.width, A4.height]);
-      const room = {
-        width: A4.width - MARGIN * 2,
-        height: A4.height - MARGIN * 2,
-      };
-      // Never enlarged past the paper, and never enlarged past its own pixels
-      // either: blowing a 400px signature up to fill A4 makes it blurry and no more
-      // legible, and the forms that ask for one have their own ideas about size.
-      const scale = Math.min(
-        room.width / image.width,
-        room.height / image.height,
-        1,
-      );
-      const width = image.width * scale;
-      const height = image.height * scale;
-      page.drawImage(image, {
-        x: (A4.width - width) / 2,
-        y: (A4.height - height) / 2,
-        width,
-        height,
-      });
-    } catch {
-      skipped.push({
-        name: input.name,
-        reason: "This image could not be read.",
-      });
-    }
+    const problem = await addImagePage(out, input.bytes, fit);
+    if (problem) skipped.push({ name: input.name, reason: problem });
   }
 
   if (out.getPageCount() === 0) {

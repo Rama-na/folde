@@ -8,11 +8,22 @@
  * came off real output, and every failure says what went wrong in words.
  */
 export type ToolResult =
-  | { ok: true; bytes: Uint8Array; size: number }
+  | {
+      ok: true;
+      bytes: Uint8Array;
+      size: number;
+      /** What happened to anything that is not visible on the page. */
+      notes?: string[];
+    }
   | { ok: false; reason: string };
 
-export function produced(bytes: Uint8Array): ToolResult {
-  return { ok: true, bytes, size: bytes.length };
+export function produced(bytes: Uint8Array, notes: readonly string[] = []): ToolResult {
+  return {
+    ok: true,
+    bytes,
+    size: bytes.length,
+    ...(notes.length > 0 ? { notes: [...notes] } : {}),
+  };
 }
 
 export function refused(reason: string): ToolResult {

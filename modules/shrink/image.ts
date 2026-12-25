@@ -34,8 +34,10 @@ export async function openImageSession(
 ): Promise<ImageSession> {
   const natural = await codec.probeSize(source, sourceType);
 
+  const longEdge = Math.max(natural.width, natural.height);
+
   const sizeAt = (effort: number): ImageSize => {
-    const { scale } = imageEffortPoint(effort);
+    const { scale } = imageEffortPoint(effort, longEdge);
     return scaledSize(natural.width, natural.height, scale);
   };
 
@@ -43,7 +45,7 @@ export async function openImageSession(
     natural,
     sizeAt,
     async probe(effort) {
-      const { quality } = imageEffortPoint(effort);
+      const { quality } = imageEffortPoint(effort, longEdge);
       const { width, height } = sizeAt(effort);
       return codec.transcodeJpeg(source, {
         width,

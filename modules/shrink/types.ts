@@ -36,6 +36,15 @@ export interface TranscodeRequest {
   sourceType: string;
 }
 
+/** Eight bits a sample, rows packed with no padding. */
+export interface RawPixels {
+  data: Uint8Array;
+  width: number;
+  height: number;
+  /** 1 grey, 3 RGB. */
+  channels: 1 | 3;
+}
+
 export interface ImageSize {
   width: number;
   height: number;
@@ -57,12 +66,22 @@ export interface ImageSize {
  * the logic that actually carries bugs is exercised by the same tests either way.
  */
 export interface ImageCodec {
+  /**
+   * JPEG bytes from raw pixels, resized on the way.
+   *
+   * For pictures a PDF stores uncompressed-then-zipped rather than as JPEG, which is
+   * how Word, screenshots and most office scanners store them.
+   */
+  encodePixels(
+    pixels: RawPixels,
+    request: { width: number; height: number; quality: number },
+  ): Promise<Uint8Array>;
   transcodeJpeg(
     source: Uint8Array,
     request: TranscodeRequest,
   ): Promise<Uint8Array>;
   /**
-   * Natural pixel dimensions of an image.
+   * Pixel dimensions of an image the way up a person sees it.
    *
    * Needed before any scale can be computed. Called once per file and cached by
    * the caller, so a slightly expensive implementation is acceptable — but never
@@ -93,6 +112,8 @@ export interface ShrinkResult extends Attempt {
    * destroys trust in this product.
    */
   shortfall?: string;
+  /** Anything that changed and cannot be seen by looking at the file. */
+  notes?: string[];
 }
 
 /** Called as each page is rendered, so a long pass can say where it has got to. */
