@@ -563,8 +563,9 @@ const still: Journey = async (browser, origin, t) => {
 const words: Journey = async (browser, origin, t) => {
   const app = await App.open(browser, origin, t, PHONE);
   await app.press("Menu");
+  await app.page.getByRole("dialog", { name: "Menu" }).waitFor();
   for (const label of ["Privacy", "Terms", "Refunds"]) t.check(`${label} can be reached from the menu`, await app.page.getByRole("link", { name: label }).isVisible());
-  for (const [path, heading] of [["/legal/privacy/", "Privacy"], ["/legal/terms/", "Terms of use"], ["/legal/refunds/", "Refunds and cancellation"]] as const) {
+  for (const [path, heading] of [["/legal/privacy/", "Privacy"], ["/legal/terms/", "Terms of use"], ["/legal/refunds/", "Refunds and cancelling"]] as const) {
     await app.page.goto(origin + path);
     t.check(`${path} opens`, await app.page.getByRole("heading", { name: heading, level: 1 }).isVisible());
     await app.sound(path);

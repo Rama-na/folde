@@ -50,6 +50,7 @@ export function createAuth(env: Env) {
     },
     advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     databaseHooks: {
+      user: { create: { before: async (user) => ({ data: { ...user, image: null } }) } },
       // Neither is needed to keep somebody signed in, so neither is kept.
       session: { create: { before: async (session) => ({ data: { ...session, ipAddress: null, userAgent: null } }) } },
       // Google hands over tokens along with the name. They are never used, so never stored.

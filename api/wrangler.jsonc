@@ -18,5 +18,6 @@
   // Secrets, set with `wrangler secret put`: AUTH_SECRET, GOOGLE_CLIENT_ID,
   // GOOGLE_CLIENT_SECRET, RESEND_API_KEY, EMAIL_FROM, PADDLE_API_KEY,
   // PADDLE_WEBHOOK_SECRET, PADDLE_PRICE_SOLO, PADDLE_PRICE_TEAM.
-  "observability": { "enabled": true }
+  // Our own log lines only. The automatic ones include the address of whoever is asking.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }

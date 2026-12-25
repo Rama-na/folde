@@ -1,0 +1,6 @@
+{
+  // The one script that needs what is installed in api/. The site must build without it.
+  "extends": "./tsconfig.json",
+  "include": ["next-env.d.ts", "scripts/test-connected.ts"],
+  "exclude": ["node_modules"]
+}

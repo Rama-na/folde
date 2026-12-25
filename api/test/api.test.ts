@@ -34,6 +34,7 @@ async function signingIn(at: World): Promise<void> {
   check("coming back from Google signs them in", back.status === 302 && back.headers.get("location") === `${SITE}/signed-in/` && google.user?.name === "Google Person", `${back.status} ${back.headers.get("location")}`);
   const kept = await everything(at);
   check("Google's tokens are not kept", !/GOOGLE-|eyJ/.test(kept));
+  check("nor is a photo", (await at.sql('SELECT 1 FROM "user" WHERE image IS NOT NULL')).length === 0);
   const sessions = await at.sql("SELECT ipAddress, userAgent FROM session");
   check("nor addresses or devices", sessions.length >= 2 && sessions.every((row) => !row.ipAddress && !row.userAgent));
 

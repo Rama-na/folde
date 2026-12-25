@@ -49,3 +49,29 @@ jobs:
       - run: npx playwright-core install --with-deps chromium
       - run: npm run build:server
       - run: npm run test:browser
+
+  connected:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            api/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: api
+      - run: npm run typecheck
+        working-directory: api
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: api
+      - run: npm test
+        working-directory: api
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run typecheck:connected
+      - run: npm run build:connected
+      - run: npm run test:connected

@@ -70,7 +70,7 @@ export async function world(options: { port: number; site: string; bare?: boolea
       if (url.hostname === "oauth2.googleapis.com" && url.pathname === "/token") {
         const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
         const now = Math.floor(Date.now() / 1000);
-        const id = `${part({ alg: "none" })}.${part({ iss: "https://accounts.google.com", aud: "test-client", sub: "g-1", email: "google.person@example.com", email_verified: true, name: "Google Person", iat: now, exp: now + 3600 })}.x`;
+        const id = `${part({ alg: "none" })}.${part({ iss: "https://accounts.google.com", aud: "test-client", sub: "g-1", email: "google.person@example.com", email_verified: true, name: "Google Person", picture: "https://example.com/p.jpg", iat: now, exp: now + 3600 })}.x`;
         return FakeResponse.json({ access_token: "GOOGLE-ACCESS", refresh_token: "GOOGLE-REFRESH", id_token: id, expires_in: 3600, token_type: "Bearer", scope: "openid email profile" });
       }
       state.strangers.push(request.url);

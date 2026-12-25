@@ -36,7 +36,10 @@
     "next-env.d.ts",
     ".next-server/types/**/*.ts"
   ],
-  "exclude": ["api", "out-connected", 
-    "node_modules"
+  "exclude": [
+    "node_modules",
+    "api",
+    "out-connected",
+    "scripts/test-connected.ts"
   ]
 }

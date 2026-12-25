@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { sharing } from "@/lib/sharing";
 import { CompanyDetail } from "@/components/CompanyDetail";
 import { BRAND } from "@/lib/brand";
+import { formatBytes } from "@/lib/bytes";
+import { PAID, priceText } from "@/lib/plans";
 
 export const metadata: Metadata = {
   title: "Terms",
@@ -13,118 +15,73 @@ export default function Terms() {
   return (
     <>
       <h1>Terms of use</h1>
-      <p className="text-soft">Last updated 2 October 2026.</p>
+      <p className="text-soft">Last updated 25 December 2026.</p>
 
       <h2>Who we are</h2>
       <p>
-        {BRAND.name} is operated by <CompanyDetail of="legalName" />,{" "}
-        <CompanyDetail of="address" />. Contact: <CompanyDetail of="supportEmail" />.
+        {BRAND.name} is run by <CompanyDetail of="legalName" />, <CompanyDetail of="address" />. Write to us at <CompanyDetail of="supportEmail" />. By using{" "}
+        {BRAND.name} you accept these terms.
       </p>
 
-      <h2>What you are agreeing to</h2>
-      <p>
-        Using {BRAND.name} means accepting these terms. If you do not accept them,
-        do not use it.
-      </p>
-
-      <h2>The free product</h2>
-      <p>
-        Compressing, splitting, merging, organising and locking documents is free,
-        needs no account, and runs entirely in your browser. We do not charge for
-        it, we do not meter it, and we do not promise it will always exist.
-      </p>
+      <h2>What is free</h2>
+      <p>Everything that works on your own device is free and needs no account. There is no limit on how much you use it.</p>
 
       <h2>Your documents are yours</h2>
       <p>
-        You keep every right in anything you process here. We claim no licence over
-        your documents, we do not use them to train anything, and for the free
-        product we never receive them in the first place.
-      </p>
-      <p>
-        You are responsible for having the right to process what you upload, and for
-        the lawfulness of what you send and to whom.
+        We claim no rights over anything you use here. The <a href="/legal/privacy/">privacy page</a> says exactly what we receive, which is usually nothing. You are
+        responsible for having the right to use the documents you open, and for what you send and to whom.
       </p>
 
-      <h2>What a subscription buys</h2>
+      <h2>What a paid plan includes</h2>
+      <p>Prices are for a month, and any tax is shown before you pay. A plan renews each month until you cancel it.</p>
+      <ul>
+        {PAID.map((plan) => (
+          <li key={plan.id}>
+            <strong>{plan.name}</strong>, {priceText(plan)}: {plan.emails.toLocaleString("en-IN")} emails a month from your own Gmail, a sent log
+            {plan.links ? `, ${plan.links.live} encrypted links at a time of up to ${formatBytes(plan.links.bytes)} each` : ""}
+            {plan.people > 1 ? `, for up to ${plan.people} people` : ""}.
+          </li>
+        ))}
+      </ul>
       <p>
-        A paid plan lets {BRAND.name} send your finished files by email on your
-        behalf, keeps a record of what was sent, and remembers your settings. Plans,
-        prices and monthly email allowances are shown at the point of purchase.
-        Exceeding your allowance pauses sending until the next period or until you
-        move to a larger plan; it never deletes anything.
+        The number of emails is a fair-use figure. When you reach it, sending from here stops until the next month or a larger plan. Saving and sharing the files
+        yourself never stops. Google has limits of its own on how much a Gmail account can send, and they apply as well.
+      </p>
+      <p>
+        Payments are taken by Paddle, who is the seller of record and whose terms apply to the payment. The <a href="/legal/refunds/">refunds page</a> covers
+        cancelling and getting money back.
       </p>
 
-      <h2>Sending email</h2>
+      <h2>Sending email and links</h2>
       <p>
-        If you grant permission, we send email <em>from your own Gmail account</em>
-        using the narrowest permission Google offers for the purpose, which allows
-        sending and nothing else. We cannot read your mailbox. You can withdraw the
-        permission in your Google account at any time, and doing so stops that route
-        working immediately.
-      </p>
-      <p>You may not use the sending feature to send unsolicited bulk email, anything
-        unlawful, or anything you do not have the right to send. We will suspend an
-        account that does, without a refund for the period in which it happened.
+        Emails are sent from your own Gmail account and in your name. Do not use {BRAND.name} to send unwanted bulk email, anything unlawful, or anything you have no
+        right to send. We cannot see what is in an encrypted link. If we are told that one is being used to break the law, we can switch it off.
       </p>
 
-      <h2>What we do not promise</h2>
+      <h2>What we do and do not promise</h2>
       <p>
-        We measure every file we hand back and we will not show you a size we have
-        not verified. What we cannot promise is that a particular portal or mail
-        server will accept a particular file: limits are published inconsistently,
-        enforced inconsistently, and changed without notice. If a form rejects a
-        file that is genuinely under the limit it stated, that is the form&apos;s
-        behaviour and not something we can control.
+        Every size we show for a finished file was measured on that file. We cannot promise that a particular form or mail server will accept it. Rules are published
+        unclearly, applied unevenly and changed without notice, so check the notice for your own form.
       </p>
-      <p>
-        Compression below a certain point loses detail. Where that happens the
-        interface says so before you download anything. Converting pages to images
-        removes selectable text permanently, and we warn about it every time.
-      </p>
-      <p>
-        <strong>Keep your originals.</strong> This product makes new files; it does
-        not manage your only copy, and nothing here is a backup.
-      </p>
-
-      <h2>Passwords</h2>
-      <p>
-        If you lock a document with a password, that password is never sent to us
-        and never stored anywhere. We cannot recover it and nor can anyone else. A
-        forgotten password means a document nobody will open again. The interface
-        says so before the button, and it is worth repeating here.
-      </p>
-
-      <h2>Availability</h2>
-      <p>
-        We do not promise uninterrupted service. The free tool is static files on a
-        content network and will usually outlive any outage of the paid parts, which
-        is deliberate.
-      </p>
+      <p>Making a file much smaller can lose detail. Look at the result before you use it, and keep your originals. Nothing here is a backup.</p>
+      <p>If you lock a PDF with a password, we never see it and cannot recover it.</p>
+      <p>We do not promise that the service will never be interrupted. The tools on your device keep working when our server does not.</p>
 
       <h2>Liability</h2>
       <p>
-        To the extent the law allows, our total liability to you for any claim is
-        limited to what you paid us in the twelve months before it arose. We are not
-        liable for a missed deadline, a rejected application, or a document that did
-        not arrive. Nothing here limits liability that cannot lawfully be limited.
+        As far as the law allows, the most we can owe you for any claim is what you paid us in the twelve months before it. We are not liable for a missed deadline, a
+        rejected application or an email that did not arrive. Nothing here limits a liability that the law does not let us limit.
       </p>
 
       <h2>Ending it</h2>
-      <p>
-        You can cancel at any time, and you can delete your account at any time. We
-        may suspend an account that breaks these terms, and we will say why.
-      </p>
+      <p>You can cancel your plan or delete your account at any time from your account page. We may close an account that breaks these terms, and will say why.</p>
 
       <h2>Changes</h2>
-      <p>
-        We may change these terms. If a change matters to you — price, what we store,
-        what we send — we will email anyone with an account before it takes effect.
-      </p>
+      <p>If these terms change, the date at the top changes. If a change affects what you pay or what we keep, we will tell people with an account before it takes effect.</p>
 
       <h2>Law</h2>
       <p>
-        These terms are governed by the laws of <CompanyDetail of="jurisdiction" />, and its
-        courts have exclusive jurisdiction.
+        These terms follow the laws of <CompanyDetail of="jurisdiction" />, and its courts decide any dispute.
       </p>
     </>
   );
