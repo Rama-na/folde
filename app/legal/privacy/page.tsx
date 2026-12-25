@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { sharing } from "@/lib/sharing";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: `Privacy ${BRAND.separator} ${BRAND.name}`,
+  title: "Privacy",
+  ...sharing("/legal/privacy/", "home"),
   description:
     "What happens to your documents. The short version: for the free product, nothing. They never leave your device.",
 };

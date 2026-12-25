@@ -140,6 +140,8 @@ export interface Profile {
   requirement: Requirement;
   /** Something the form asks for that no file check can see. */
   advice?: string;
+  /** What the form says the file must be called, without its type. */
+  saveAs?: string;
   source: Source;
 }
 
@@ -218,12 +220,13 @@ export const PORTALS: readonly Portal[] = [
     exam: "UPSC Online application",
     verified: VERIFIED,
     items: [
-      { id: "upsc-photo", kind: "photo", label: "Photo", requirement: jpg(20, 200), source: UPSC_SHEET },
+      { id: "upsc-photo", kind: "photo", label: "Photo", requirement: jpg(20, 200), saveAs: "photo", source: UPSC_SHEET },
       {
         id: "upsc-signature",
         kind: "signature",
         label: "Signature",
         requirement: jpg(20, 100, { kind: "range", minWidth: 350, maxWidth: 500, minHeight: 350, maxHeight: 500 }),
+        saveAs: "signature",
         advice: "Sign three times on white paper, one below the other, and photograph all three together.",
         source: UPSC_SHEET,
       },

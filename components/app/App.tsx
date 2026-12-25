@@ -2,11 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FitProvider, useFit } from "@/lib/fit";
+import { useFit } from "@/lib/fit";
+import { takeShared } from "@/lib/offline";
 import { portalById } from "@/lib/presets";
 import { go, useRoute } from "@/lib/route";
 import { ANY, TOOLS, type Tool } from "@/lib/tools";
-import { useWorkspace, WorkspaceProvider } from "@/lib/workspace";
+import { useSubject } from "@/lib/subject";
+import { useWorkspace } from "@/lib/workspace";
 import { NoticeBar } from "@/components/ui/Notice";
 import { TabBar, TopBar } from "./Bars";
 import { Home } from "./Home";
@@ -20,22 +22,12 @@ const ToolScreen = dynamic(() => import("./ToolScreen").then((m) => m.ToolScreen
 const Menu = dynamic(() => import("./Menu").then((m) => m.Menu));
 
 export function App() {
-  return (
-    <WorkspaceProvider>
-      <FitProvider>
-        <Screens />
-      </FitProvider>
-    </WorkspaceProvider>
-  );
-}
-
-function Screens() {
   const route = useRoute();
   const { add, say } = useWorkspace();
   const fit = useFit();
   const [menu, setMenu] = useState(false);
   const [dropping, setDropping] = useState(false);
-  const [subject, setSubject] = useState<{ tool: Tool["id"]; ids: readonly string[]; turn: number }>({ tool: "merge", ids: [], turn: 0 });
+  const { subject, begin, change } = useSubject();
   const input = useRef<HTMLInputElement>(null);
   const after = useRef<(ids: string[]) => void>(() => undefined);
 
@@ -58,9 +50,9 @@ function Screens() {
   );
 
   const toTool = useCallback((tool: Tool["id"], ids: readonly string[]) => {
-    setSubject((now) => ({ tool, ids, turn: now.turn + 1 }));
+    begin(tool, ids);
     go(`tool/${tool}`);
-  }, []);
+  }, [begin]);
 
   const starter = useMemo<Starter>(() => {
     const pick: Starter["pick"] = ({ accept, many, camera = false }, then) => {
@@ -91,7 +83,7 @@ function Screens() {
       if (route.screen === "files") return;
       if (route.screen === "tool") {
         const { many } = TOOLS[subject.tool];
-        setSubject((now) => ({ ...now, ids: many ? [...now.ids, ...ids] : ids.slice(0, 1) }));
+        change(subject.tool, many ? [...subject.ids, ...ids] : ids.slice(0, 1));
         return;
       }
       if (route.screen === "apply") {
@@ -103,7 +95,7 @@ function Screens() {
       if (route.screen === "fit" && fit.job.phase === "idle") include(ids);
       else toFit(ids);
     },
-    [add, fill, fit.job.phase, include, route, slots, subject.tool, toFit],
+    [add, fill, fit.job.phase, include, route, slots, subject, change, toFit],
   );
 
   useEffect(() => {
@@ -149,6 +141,18 @@ function Screens() {
       removeEventListener("paste", paste);
     };
   }, [receive]);
+
+  // Files shared from another app. The service worker is holding them for this page.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !new URLSearchParams(location.search).has("shared")) return;
+    asked.current = true;
+    history.replaceState(null, "", "/");
+    void takeShared().then((files) => {
+      if (files.length > 0) toFit(add(files));
+      else say("The files did not come through. Choose them here instead.");
+    });
+  }, [add, say, toFit]);
 
   // A screen reader is told where it has arrived, the way a new page would do it.
   const where = route.screen + ("id" in route ? route.id : "");
@@ -196,7 +200,7 @@ function Screens() {
           key={`${tool.id}-${subject.turn}`}
           tool={tool}
           ids={subject.tool === tool.id ? subject.ids : []}
-          onIds={(ids) => setSubject((now) => ({ tool: tool.id, ids, turn: now.turn }))}
+          onIds={(ids) => change(tool.id, ids)}
         />
       ) : (
         <Home />

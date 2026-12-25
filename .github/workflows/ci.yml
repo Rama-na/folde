@@ -36,6 +36,7 @@ jobs:
       - run: npm run build:static
       - run: npm run test:static
       - run: npm run test:recovery
+      - run: npm run test:offline
 
   server:
     runs-on: ubuntu-latest

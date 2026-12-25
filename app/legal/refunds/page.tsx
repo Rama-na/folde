@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { sharing } from "@/lib/sharing";
 import { CompanyDetail } from "@/components/CompanyDetail";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: `Refunds ${BRAND.separator} ${BRAND.name}`,
+  title: "Refunds",
+  ...sharing("/legal/refunds/", "home"),
   description: "Cancelling, and getting your money back.",
 };
 

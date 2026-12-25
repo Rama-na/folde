@@ -6,7 +6,7 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { PDFDocument, PDFName } from "@cantoo/pdf-lib";
+import { PDFDict, PDFDocument, PDFName } from "@cantoo/pdf-lib";
 import { unzipSync } from "fflate";
 import type { Browser, BrowserContextOptions, Page } from "playwright-core";
 import sharp from "sharp";
@@ -274,7 +274,7 @@ const chain = (options: BrowserContextOptions): Journey => async (browser, origi
   const doc = await PDFDocument.load(new Uint8Array(joined.bytes));
   const tiny = await pagesIn(readFileSync(fixture("tiny.pdf")));
   t.check("PDFs and a photo are all in it", doc.getPageCount() === 6 + 1 + tiny, `${doc.getPageCount()} pages`);
-  const pictures = doc.getPages().map((page) => page.node.Resources()?.lookup(PDFName.of("XObject")) !== undefined);
+  const pictures = doc.getPages().map((page) => (page.node.Resources()?.lookupMaybe(PDFName.of("XObject"), PDFDict)?.keys().length ?? 0) > 0);
   t.check("in the order that was chosen", pictures[0] && !pictures[1], pictures.join(","));
   // Straight on to the limit, without choosing anything again.
   await app.press(/^Fit it under a limit$/);

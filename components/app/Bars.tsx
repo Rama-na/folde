@@ -65,7 +65,10 @@ export function TabBar({ route }: { route: Route }) {
                   <Icon size={25} weight={here ? "fill" : "regular"} aria-hidden />
                   <Count screen={screen} badge />
                 </span>
-                {label}
+                <span>
+                  {label}
+                  <Count screen={screen} spoken />
+                </span>
               </button>
             </li>
           );
@@ -75,7 +78,8 @@ export function TabBar({ route }: { route: Route }) {
   );
 }
 
-function Count({ screen, badge = false }: { screen: string; badge?: boolean }) {
+/** The badge is drawn before the label, so it is hidden from a screen reader and said after it. */
+function Count({ screen, badge = false, spoken = false }: { screen: string; badge?: boolean; spoken?: boolean }) {
   const { docs } = useWorkspace();
   const { job } = useFit();
   const text =
@@ -85,17 +89,21 @@ function Count({ screen, badge = false }: { screen: string; badge?: boolean }) {
         ? `${job.progress.done}/${job.progress.total}`
         : null;
   if (!text) return null;
+  if (badge) {
+    return (
+      <span
+        aria-hidden
+        className="absolute -top-1.5 left-[62%] grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-canvas bg-ink px-1 text-[11px] leading-none font-bold text-canvas"
+      >
+        {text}
+      </span>
+    );
+  }
   return (
-    <span
-      className={
-        badge
-          ? "absolute -top-1.5 left-[62%] grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-canvas bg-ink px-1 text-[11px] leading-none font-bold text-canvas"
-          : "text-soft"
-      }
-    >
+    <span className={spoken ? "sr-only" : "text-soft"}>
       <span className="sr-only">, </span>
       {text}
-      <span className="sr-only">{screen === "files" ? " files" : " done"}</span>
+      <span className="sr-only">{screen === "files" ? (docs.length === 1 ? " file" : " files") : " done"}</span>
     </span>
   );
 }

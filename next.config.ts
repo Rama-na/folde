@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   // Each target builds into its own folder, so making one never breaks the other.
   distDir: server ? ".next-server" : ".next",
   output: server ? "standalone" : "export",
+  // Only the static build has a service worker to register. See lib/offline.ts.
+  env: { NEXT_PUBLIC_OFFLINE: server ? "0" : "1" },
   eslint: { ignoreDuringBuilds: true },
   // A static host serves /path and /path/ as the same thing more predictably with
   // real directories than with extensionless files.

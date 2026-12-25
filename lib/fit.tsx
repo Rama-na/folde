@@ -197,6 +197,7 @@ export function FitProvider({ children }: { children: React.ReactNode }) {
         ready.map(({ item, doc }) => ({
           ...pick(doc),
           id: item.id,
+          name: item.saveAs ? item.saveAs + (/\.\w+$/.exec(doc.name)?.[0] ?? "") : doc.name,
           task: { kind: "meet", rule: item.requirement, edit: edits.get(item.id) },
         })),
         null,

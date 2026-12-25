@@ -1,5 +1,6 @@
 /**
- * The last step of the static build: what the browser is allowed to do.
+ * The last step of the static build: what the browser is allowed to do, and what it keeps
+ * so the app opens with no connection.
  *
  * The product's promise is that documents do not leave the device. `connect-src` is
  * that promise written where a browser enforces it. If some future change, or some
@@ -12,7 +13,8 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
+import { gzipSync } from "node:zlib";
 import { allowedConnections } from "../lib/services";
 
 const OUT = join(process.cwd(), "out");
@@ -77,3 +79,31 @@ for (const file of existsSync(OUT) ? pages(OUT) : []) {
   count += 1;
 }
 console.log(`  headers written, and ${count} pages given their own script policy`);
+
+/*
+ * Everything the app needs to run, and nothing that only a search engine or a chat
+ * preview asks for. The version is the content, so an unchanged build changes nothing.
+ */
+function files(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    return entry.isDirectory() ? files(path) : [path];
+  });
+}
+const skip = /^\/(social\/|_headers|_redirects|sitemap\.xml|robots\.txt|sw\.js)|polyfills-|_ssgManifest|_buildManifest/;
+const kept = files(OUT)
+  .map((path) => ({ path, url: path.slice(OUT.length).split(sep).join("/") }))
+  .filter(({ url }) => !skip.test(url))
+  .sort((a, b) => (a.url < b.url ? -1 : 1));
+const version = createHash("sha256");
+for (const { path, url } of kept) version.update(url).update(readFileSync(path));
+// Encoded the way a browser asks for them. A folder called "[slug]" is "%5Bslug%5D" to it.
+const urls = kept.map(({ url }) => encodeURI(url.replace(/(^|\/)index\.html$/, "$1")));
+writeFileSync(
+  join(OUT, "sw.js"),
+  readFileSync(join("scripts", "sw.template.js"), "utf8")
+    .replace("__VERSION__", version.digest("hex").slice(0, 16))
+    .replace("__FILES__", JSON.stringify(urls)),
+);
+const weight = kept.reduce((n, { path }) => n + gzipSync(readFileSync(path)).length, 0);
+console.log(`  offline worker written: ${kept.length} files, ${Math.round(weight / 1000)} KB compressed`);

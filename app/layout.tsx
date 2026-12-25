@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { Session } from "@/components/app/Session";
 import { BRAND } from "@/lib/brand";
+import { SITE_URL } from "@/lib/site";
 import { THEME_SCRIPT } from "@/lib/theme-script";
 import "./globals.css";
 
@@ -22,7 +24,10 @@ const archivo = localFont({
 });
 
 export const metadata: Metadata = {
-  title: `${BRAND.name} ${BRAND.separator} ${BRAND.tagline}`,
+  metadataBase: new URL(SITE_URL),
+  title: { default: `${BRAND.name} ${BRAND.separator} ${BRAND.tagline}`, template: `%s ${BRAND.separator} ${BRAND.name}` },
+  applicationName: BRAND.name,
+  icons: { icon: "/icon.svg", apple: "/icons/touch.png" },
   description:
     "Get photos and PDFs under the size limit of an exam form or an email. Each file is measured before you save it, and nothing leaves your device.",
 };
@@ -57,7 +62,9 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <Session>{children}</Session>
+      </body>
     </html>
   );
 }

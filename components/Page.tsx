@@ -9,7 +9,7 @@ const LINKS = [
 ] as const;
 
 /** A page of words: rules for a form, or the small print. */
-export function Page({ children }: { children: React.ReactNode }) {
+export function Page({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="mx-auto max-w-[1360px] px-5 lg:px-10">
       <header className="flex h-16 items-center justify-between lg:h-20">
@@ -20,7 +20,7 @@ export function Page({ children }: { children: React.ReactNode }) {
           Open the app
         </Link>
       </header>
-      <main className="prose max-w-[680px] pt-6 pb-16 lg:pt-12">{children}</main>
+      <main className={`prose pt-6 pb-16 lg:pt-12 ${wide ? "" : "max-w-[680px]"}`}>{children}</main>
       <footer className="border-t border-line py-6">
         <nav aria-label="Other pages">
           <ul className="-mx-2 flex flex-wrap gap-x-3">

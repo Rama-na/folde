@@ -13,7 +13,7 @@
     "test": "npm run test:bytes && npm run test:pack && npm run test:image && npm run test:shrink && npm run test:split && npm run test:tools && npm run test:prepare && npm run test:chain && npm run test:regressions",
     "test:pack": "tsx scripts/test-pack.ts",
     "test:browser": "tsx scripts/test-browser.ts",
-    "test:all": "npm run typecheck && npm run test && npm run build:server && npm run build:static && npm run test:browser && npm run test:static && npm run test:recovery",
+    "test:all": "npm run typecheck && npm run test && npm run build:server && npm run build:static && npm run test:browser && npm run test:static && npm run test:recovery && npm run test:offline",
     "test:image": "NODE_OPTIONS=--conditions=react-server tsx scripts/test-image.ts",
     "fixtures:pile": "tsx scripts/make-pile.ts",
     "build:static": "tsx scripts/check-release.ts && next build && tsx scripts/finish-static.ts",
@@ -25,7 +25,9 @@
     "prebuild:static": "npm run copy:pdfjs",
     "prebuild:server": "npm run copy:pdfjs",
     "test:regressions": "NODE_OPTIONS=--conditions=react-server tsx scripts/test-regressions.ts",
+    "images": "tsx scripts/make-images.ts",
     "test:chain": "NODE_OPTIONS=--conditions=react-server tsx scripts/test-chain.ts",
+    "test:offline": "tsx scripts/test-offline.ts",
     "test:recovery": "tsx scripts/test-recovery.ts",
     "test:prepare": "NODE_OPTIONS=--conditions=react-server tsx scripts/test-prepare.ts"
   },
