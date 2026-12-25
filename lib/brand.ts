@@ -15,7 +15,7 @@
  */
 export const BRAND = {
   name: "ReadyPDF",
-  tagline: "Your files, under the limit.",
-  /** Used in page titles: "ReadyPDF — compress for email". */
-  separator: "—",
+  tagline: "Fit files under a size limit",
+  /** Used in page titles: "Privacy | ReadyPDF". */
+  separator: "|",
 } as const;

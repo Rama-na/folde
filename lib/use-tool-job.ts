@@ -34,9 +34,8 @@ export interface ToolJobState {
   error: string | null;
   /** Nothing has been heard from the worker for a while. */
   quiet: boolean;
-  /** Thumbnails arrive one at a time, keyed by page number. */
-  thumbnails: Map<number, string>;
-  thumbnailsOf: number;
+  /** Every output is in. */
+  done: boolean;
 }
 
 const IDLE: ToolJobState = {
@@ -46,29 +45,14 @@ const IDLE: ToolJobState = {
   skipped: [],
   error: null,
   quiet: false,
-  thumbnails: new Map(),
-  thumbnailsOf: 0,
+  done: false,
 };
 
 export function useToolJob() {
   const [state, setState] = useState<ToolJobState>(IDLE);
   const link = useRef<WorkerLink<ToolRequest, ToolResponse> | null>(null);
-  // Object URLs outlive React state, so they are tracked separately and revoked on
-  // the way out. A hundred un-revoked page thumbnails is a hundred leaked bitmaps.
-  const urlsRef = useRef<string[]>([]);
 
-  const releaseUrls = useCallback(() => {
-    for (const url of urlsRef.current) URL.revokeObjectURL(url);
-    urlsRef.current = [];
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      link.current?.end();
-      releaseUrls();
-    };
-  }, [releaseUrls]);
-
+  useEffect(() => () => link.current?.end(), []);
   useLeaveWarning(state.running);
 
   const run = useCallback(
@@ -76,8 +60,7 @@ export function useToolJob() {
       link.current ??= new WorkerLink(
         () => new Worker(new URL("../workers/tools.worker.ts", import.meta.url), { type: "module" }),
       );
-      releaseUrls();
-      setState({ ...IDLE, running: true, thumbnails: new Map() });
+      setState({ ...IDLE, running: true });
 
       link.current.start(op, {
         message(message) {
@@ -88,19 +71,15 @@ export function useToolJob() {
             case "output":
               setState((s) => ({ ...s, outputs: [...s.outputs, message.output] }));
               break;
-            case "thumbnail": {
-              const url = URL.createObjectURL(new Blob([message.bytes], { type: "image/jpeg" }));
-              urlsRef.current.push(url);
-              setState((s) => ({
-                ...s,
-                thumbnails: new Map(s.thumbnails).set(message.page, url),
-                thumbnailsOf: message.of,
-              }));
-              break;
-            }
             case "done":
               link.current?.finish();
-              setState((s) => ({ ...s, running: false, quiet: false, skipped: message.skipped ?? [] }));
+              setState((s) => ({
+                ...s,
+                running: false,
+                done: true,
+                quiet: false,
+                skipped: message.skipped ?? [],
+              }));
               break;
             case "error":
               link.current?.finish();
@@ -115,14 +94,13 @@ export function useToolJob() {
         quiet: (quiet) => setState((s) => ({ ...s, quiet })),
       });
     },
-    [releaseUrls],
+    [],
   );
 
   const reset = useCallback(() => {
     link.current?.end();
-    releaseUrls();
-    setState({ ...IDLE, thumbnails: new Map() });
-  }, [releaseUrls]);
+    setState(IDLE);
+  }, []);
 
   return { ...state, run, cancel: reset, reset };
 }

@@ -1,10 +1,11 @@
 /// <reference lib="webworker" />
+import { detectType, nameFor, outputName } from "@/lib/file-type";
+import { meetRequirement } from "@/modules/prepare";
 import { leavePhoto, shrinkFile } from "@/modules/shrink";
 import { browserCodec } from "@/modules/shrink/codec-browser";
-import { rasterizePdf } from "@/modules/shrink/rasterize-browser";
-import { outputName } from "@/lib/file-type";
+import { rasterizePdf, renderPdfPages } from "@/modules/shrink/rasterize-browser";
 import { pieceName, splitToFit } from "@/modules/split";
-import { transferable } from "./transfer";
+import { asBlob } from "./blob";
 import type { FileOutcome, WorkerFile, WorkerRequest, WorkerResponse } from "./protocol";
 
 /**
@@ -27,7 +28,6 @@ scope.addEventListener("message", (event: MessageEvent<WorkerRequest>) => {
 
 async function runJob(request: WorkerRequest): Promise<void> {
   const { files } = request;
-  const targets = new Map(request.targets);
 
   for (const [index, file] of files.entries()) {
     let last = "";
@@ -43,7 +43,7 @@ async function runJob(request: WorkerRequest): Promise<void> {
 
     // One unreadable file must not cost the other forty-one.
     try {
-      await handle(file, targets.get(file.id) ?? null, request, say);
+      await handle(file, request, say);
     } catch (err) {
       emit({
         id: file.id,
@@ -51,7 +51,10 @@ async function runJob(request: WorkerRequest): Promise<void> {
         originalSize: file.file.size,
         size: file.file.size,
         // Reading it may be what failed, so nothing is handed back but the reason.
-        bytes: new ArrayBuffer(0),
+        file: new Blob(),
+        kind: "unknown",
+        checks: [],
+        notes: [],
         rung: "passthrough",
         ok: false,
         textPreserved: true,
@@ -69,41 +72,57 @@ async function runJob(request: WorkerRequest): Promise<void> {
 
 async function handle(
   file: WorkerFile,
-  target: number | null,
-  request: WorkerRequest,
+  { splitBelow }: WorkerRequest,
   say: (stage?: string) => void,
 ): Promise<void> {
   const source = new Uint8Array(await file.file.arrayBuffer());
+  const { task } = file;
+  const options = { codec: browserCodec, rasterizer: rasterizePdf, renderPages: renderPdfPages, onStage: say };
 
-  // No target means this file is already small enough to carry as it is. A file that
-  // already fits is never re-encoded; a photo only loses its hidden details.
-  if (target === null) {
+  if (task.kind === "meet") {
+    const met = await meetRequirement(source, task.rule, task.edit ?? {}, options);
+    emit({
+      id: file.id,
+      name: met.ok || met.rung !== "passthrough" ? nameFor(file.name, met.kind) : file.name,
+      originalSize: met.originalSize,
+      size: met.size,
+      file: asBlob(met.bytes),
+      kind: met.kind,
+      rung: met.rung,
+      ok: met.ok,
+      textPreserved: met.textPreserved,
+      shortfall: met.shortfall,
+      checks: met.checks,
+      notes: met.notes,
+    });
+    return;
+  }
+
+  // Already small enough to carry as it is. A file that already fits is never
+  // re-encoded; a photo only loses its hidden details.
+  if (task.kind === "leave") {
     const left = leavePhoto(source);
     emit({
       id: file.id,
       name: file.name,
       originalSize: source.length,
       size: left.bytes.length,
-      bytes: transferable(left.bytes),
+      file: asBlob(left.bytes),
+      kind: detectType(left.bytes).kind,
       rung: "passthrough",
       ok: true,
       textPreserved: true,
-      notes: left.notes,
+      checks: [],
+      notes: left.notes ?? [],
     });
     return;
   }
 
-  const result = await shrinkFile(source, target, {
-    codec: browserCodec,
-    rasterizer: rasterizePdf,
-    jpegOnly: request.jpegOnly,
-    onStage: say,
-  });
+  const result = await shrinkFile(source, task.target, options);
 
   // The ladder has been all the way down and this still will not travel alone.
   // Dividing it by page is the only thing left that is not "sorry", and it only
   // happens here: for email, for a PDF, after everything else.
-  const { splitBelow = null } = request;
   if (splitBelow !== null && result.kind === "pdf" && result.size > splitBelow) {
     if (await emitPieces(file, source, result.size, splitBelow, say)) return;
   }
@@ -115,12 +134,14 @@ async function handle(
     name: outputName(file.name, result.kind, result.rung === "passthrough"),
     originalSize: result.originalSize,
     size: result.size,
-    bytes: transferable(result.bytes),
+    file: asBlob(result.bytes),
+    kind: detectType(result.bytes).kind,
     rung: result.rung,
     ok: result.ok,
     textPreserved: result.textPreserved,
     shortfall: result.shortfall,
-    notes: result.notes,
+    checks: [],
+    notes: result.notes ?? [],
   });
 }
 
@@ -157,7 +178,10 @@ async function emitPieces(
       name: pieceName(file.name, piece),
       originalSize: source.length,
       size: piece.size,
-      bytes: transferable(piece.bytes),
+      file: asBlob(piece.bytes),
+      kind: "pdf",
+      checks: [],
+      notes: [],
       rung: piece.textPreserved ? "downsample" : "rasterize",
       ok: piece.ok,
       textPreserved: piece.textPreserved,
@@ -175,9 +199,7 @@ async function emitPieces(
 }
 
 function emit(outcome: FileOutcome): void {
-  // Transferred rather than copied. A structured clone of every output would double
-  // peak memory at exactly the worst moment.
-  scope.postMessage({ type: "file", outcome } satisfies WorkerResponse, [outcome.bytes]);
+  post({ type: "file", outcome });
 }
 
 function post(message: WorkerResponse): void {

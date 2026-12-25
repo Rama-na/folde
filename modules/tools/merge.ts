@@ -1,4 +1,6 @@
 import { assemble, type Take } from "@/modules/pdf/assemble";
+import { detectType, isImage } from "@/lib/file-type";
+import { imagesToPdf } from "./images";
 import { open } from "./pages";
 import { produced, refused, type ToolResult } from "./types";
 
@@ -8,7 +10,7 @@ export interface MergeInput {
 }
 
 /**
- * Several PDFs into one, in the order given.
+ * Several PDFs and photos into one PDF, in the order given. A photo gets an A4 page.
  *
  * The order is the caller's and is never sorted here. "Merge these four" almost
  * always means "in the order I have just spent a minute arranging them", and a tool
@@ -22,7 +24,7 @@ export async function mergePdfs(
   inputs: readonly MergeInput[],
 ): Promise<ToolResult & { skipped?: { name: string; reason: string }[] }> {
   if (inputs.length < 2) {
-    return refused("Merging needs at least two PDFs.");
+    return refused("Joining needs at least two files.");
   }
 
   const takes: Take[] = [];
@@ -30,7 +32,7 @@ export async function mergePdfs(
   let merged = 0;
 
   for (const input of inputs) {
-    const opened = await open(input.bytes);
+    const opened = await openEither(input);
     if (!opened.ok) {
       skipped.push({ name: input.name, reason: opened.reason });
       continue;
@@ -44,7 +46,7 @@ export async function mergePdfs(
       ...refused(
         skipped.length === 1
           ? skipped[0].reason
-          : "None of these files could be opened as PDFs.",
+          : "None of these files could be opened.",
       ),
       skipped,
     };
@@ -63,4 +65,10 @@ export async function mergePdfs(
     ...produced(bytes, notes),
     ...(skipped.length > 0 ? { skipped } : {}),
   };
+}
+
+async function openEither(input: MergeInput): ReturnType<typeof open> {
+  if (!isImage(detectType(input.bytes).kind)) return open(input.bytes);
+  const page = await imagesToPdf([input], "a4");
+  return page.ok ? open(page.bytes) : page;
 }

@@ -126,3 +126,13 @@ export function outputName(
   if (ext === "jpg" || ext === "jpeg") return name;
   return `${stem}.jpg`;
 }
+
+/** The same name with the ending its contents call for. */
+export function nameFor(name: string, kind: FileKind): string {
+  if (kind === "unknown") return name;
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+  if (kind === "jpeg") return ext === "jpg" || ext === "jpeg" ? name : `${stem}.jpg`;
+  return ext === kind ? name : `${stem}.${kind}`;
+}

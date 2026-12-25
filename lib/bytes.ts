@@ -18,6 +18,12 @@ export const KB = 1_000;
 export const MB = 1_000_000;
 
 /**
+ * The other kilobyte. Only for reading a published minimum, where the larger of the two
+ * is the safe one. See `kbMin` in ./presets.
+ */
+export const KIB = 1_024;
+
+/**
  * base64 encodes 3 bytes into 4 characters (×4/3), and MIME wraps the result at 76
  * characters with a 2-byte line ending (×78/76). 1.3333… × 1.0263… ≈ 1.3684.
  */
@@ -82,6 +88,16 @@ export function formatBytes(bytes: number): string {
   if (bytes < KB) return `${bytes} B`;
   if (bytes < MB) return `${truncate1(bytes / KB)} KB`;
   return `${truncate1(bytes / MB)} MB`;
+}
+
+/**
+ * A published minimum, the way the form states it: "50 KB", never "51.2 KB".
+ *
+ * Minimums are held as 1024s (see `kbMin` in ./presets), so they are read back the same
+ * way. A measured size goes through `formatBytes`, which never rounds.
+ */
+export function formatMinimum(bytes: number): string {
+  return `${Math.round(bytes / KIB)} KB`;
 }
 
 function truncate1(n: number): string {

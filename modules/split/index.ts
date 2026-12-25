@@ -119,7 +119,7 @@ export async function splitToFit(
       pieces: [],
       pageCount,
       reason:
-        `This is a single page, so there is nothing to divide — the whole ` +
+        `This is a single page, so there is nothing to divide. The whole ` +
         `document has to travel together. A larger limit, or sending a link, is ` +
         `the way through.`,
     };

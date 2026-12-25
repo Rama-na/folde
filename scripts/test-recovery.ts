@@ -25,16 +25,25 @@ const PILE = join(FIXTURES, "pile");
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
-async function load(page: Page, files: string[], limit: RegExp, by: string): Promise<void> {
+/** Up to the point of starting. The limits these use are the ones it opens with. */
+async function review(page: Page, files: string[], where: "a form" | "an email"): Promise<void> {
   await page.goto(ORIGIN);
-  await page.setInputFiles('input[type="file"]', files);
-  await page.getByRole("tab", { name: by }).click();
-  await page.getByRole("button", { name: limit }).click();
-  await page.getByRole("button", { name: "Make it fit" }).click();
+  await page.getByRole("tab", { name: `For ${where}` }).click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Choose files" }).filter({ visible: true }).click(),
+  ]);
+  await chooser.setFiles(files);
+  await page.getByRole("list", { name: "Files" }).waitFor();
+}
+
+async function load(page: Page, files: string[], where: "a form" | "an email"): Promise<void> {
+  await review(page, files, where);
+  await page.getByRole("button", { name: /^Fit under/ }).click();
 }
 
 const says = async (page: Page, text: RegExp): Promise<boolean> =>
-  (await page.locator("main").innerText()).search(text) >= 0;
+  (await page.locator("body").innerText()).search(text) >= 0;
 
 /**
  * Take a worker down after it has handed over this many files, the way a phone does:
@@ -60,16 +69,16 @@ async function cancelled(browser: Browser): Promise<void> {
   const context = await browser.newContext(PHONE);
   const page = await context.newPage();
   const names = readdirSync(PILE).sort();
-  await load(page, names.map((n) => join(PILE, n)), /^5 MB/, "Sending by email");
-  await page.waitForFunction(() => /\b([3-9]|[1-3]\d) of 42/.test(document.body.innerText), null, { timeout: 120_000 });
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await load(page, names.map((n) => join(PILE, n)), "an email");
+  await page.waitForFunction(() => /\b([3-9]|[1-3]\d)\s*of 42/.test(document.body.innerText), null, { timeout: 120_000 });
+  await page.getByRole("button", { name: "Stop" }).click();
   await page.waitForTimeout(400);
 
-  check("it is not presented as finished", !(await says(page, /Step 3 of 3|email(s)? to send/i)));
+  check("it is not presented as finished", !(await says(page, /as sent|became|files fit/i)));
   check("no part of the job is offered for saving or sending", (await page.getByRole("button", { name: /^(Save|Share)/ }).count()) === 0);
   check("all 42 files are still loaded", await says(page, /42 files/));
   check("it says that it stopped", await says(page, /stopped/i));
-  check("and it can be started again", await page.getByRole("button", { name: "Make it fit" }).isEnabled());
+  check("and it can be started again", await page.getByRole("button", { name: /^Fit under/ }).isEnabled());
   await context.close();
 }
 
@@ -80,14 +89,12 @@ async function neverLoads(browser: Browser): Promise<void> {
   await page.addInitScript(`
     const Real = window.Worker;
     window.Worker = class extends Real { constructor(url, options) { super(window.breakWorkers ? "/missing.js" : url, options); } };`);
-  await page.goto(ORIGIN);
-  await page.setInputFiles('input[type="file"]', [join(FIXTURES, "photo.jpg")]);
-  await page.getByRole("tab", { name: "Uploading to a portal" }).click();
-  await page.getByRole("button", { name: /^200 KB/ }).click();
+  await review(page, [join(FIXTURES, "photo.jpg")], "a form");
+  await page.waitForTimeout(800);
   await page.evaluate("window.breakWorkers = true");
-  await page.getByRole("button", { name: "Make it fit" }).click();
+  await page.getByRole("button", { name: /^Fit under/ }).click();
   await page.waitForTimeout(2_500);
-  check("it says that it stopped, instead of spinning", await says(page, /stopped with 1 file left/i), (await page.locator("main").innerText()).slice(0, 160).replace(/\s+/g, " "));
+  check("it says that it stopped, instead of spinning", await says(page, /stopped early[\s\S]*1 of 1 file left to do/i), (await page.locator("main").innerText()).slice(0, 160).replace(/\s+/g, " "));
   check("and names the file", await says(page, /photo\.jpg/));
 
   await page.evaluate("window.breakWorkers = false");
@@ -105,16 +112,16 @@ async function diesPartway(browser: Browser): Promise<void> {
   await load(
     page,
     ["photo-small.jpg", "signature.png", "text.pdf", "photo.jpg"].map((n) => join(FIXTURES, n)),
-    /^200 KB/, "Uploading to a portal",
+    "a form",
   );
   await page.waitForTimeout(8_000);
   check("it says how many are left and names them",
-    (await says(page, /stopped with 2 files left/i)) && (await says(page, /text\.pdf/)) && (await says(page, /photo\.jpg/)),
+    (await says(page, /2 of 4 files left to do/i)) && (await says(page, /text\.pdf/)) && (await says(page, /photo\.jpg/)),
     (await page.locator("main").innerText()).slice(0, 200).replace(/\s+/g, " "));
-  check("it does not claim to be finished", !(await says(page, /Step 3 of 3/)));
+  check("it does not claim to be finished", !(await says(page, /files fit/)));
   await page.getByRole("button", { name: /Try the rest again/ }).click({ timeout: 5_000 }).catch(() => undefined);
   const done = await page.getByRole("button", { name: /^Save/ }).first().waitFor({ timeout: 60_000 }).then(() => true, () => false);
-  check("retrying keeps the first two and adds the rest", done && (await says(page, /4 files/)), done ? (await page.locator("main").innerText()).slice(0, 160).replace(/\s+/g, " ") : "never finished");
+  check("retrying keeps the first two and adds the rest", done && (await says(page, /4\s*files fit/)), done ? (await page.locator("main").innerText()).slice(0, 160).replace(/\s+/g, " ") : "never finished");
   await context.close();
 }
 
@@ -130,10 +137,10 @@ async function goesQuiet(browser: Browser): Promise<void> {
       if (message?.type === "shrink" && mute) { mute = false; return; }
       super.postMessage(message, ...rest);
     } };`);
-  await load(page, [join(FIXTURES, "photo.jpg")], /^200 KB/, "Uploading to a portal");
+  await load(page, [join(FIXTURES, "photo.jpg")], "a form");
   await page.clock.runFor(60_000);
   check("after a minute it says nothing has changed", await says(page, /nothing has changed for a while/i));
-  await page.getByRole("button", { name: /Restart the unfinished/ }).click({ timeout: 5_000 }).catch(() => undefined);
+  await page.getByRole("button", { name: /Restart what is left/ }).click({ timeout: 5_000 }).catch(() => undefined);
   const done = await page.getByRole("button", { name: /^Save/ }).first().waitFor({ timeout: 60_000 }).then(() => true, () => false);
   check("and restarting finishes the job", done);
   await context.close();

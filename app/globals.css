@@ -1,201 +1,253 @@
 @import "tailwindcss";
 
 /*
- * Cobalt on bone.
+ * A measuring tape, a sheet of paper, and ink. DESIGN.md says why.
  *
- * The previous palette was warm cream, burnt ochre and espresso ink. That trio is
- * the most-repeated palette in machine-generated design work, and it read exactly
- * that way. It also put the brand in the same colour family as every competitor:
- * Adobe, iLovePDF, Smallpdf and PDF24 are all red or orange.
- *
- * Cobalt reads as infrastructure rather than a tools site, which is the right note
- * for somebody uploading a PAN card. More usefully it leaves green alone. Green is
- * not decoration here - it means a size that has been measured and verified, which
- * is the only emotional payload the product has, and a green brand would blur it.
- *
- * One accent. `fits` and `wont` carry meaning and appear nowhere else.
+ * Yellow is the tape: the limit, the measurement, and saving a file that was measured.
+ * Green is a measured pass and nothing else. Red is a measured miss. Everything that is
+ * neither of those is ink on a plain ground.
  */
-
 @theme {
-  /* Cool bone. Deliberately not cream: warmth here is what made it look generic. */
-  --color-canvas: #f5f6f8;
+  --color-*: initial;
+  --color-canvas: #f1f2ef;
   --color-surface: #ffffff;
-  --color-edge: #e2e5ea;
-  --color-ink: #0f1419;
-  --color-ink-soft: #5b6472;
+  --color-sunk: #e6e8e2;
+  --color-ink: #10120f;
+  --color-soft: #575c54;
+  --color-line: #d5d8d0;
+  --color-tape: #ffd21f;
+  --color-tape-ink: #15130a;
+  --color-pass: #0a733a;
+  --color-miss: #b3261e;
+  --color-paper: #ffffff;
+  /* Bars lying on the yellow, which stays yellow in both themes. */
+  --color-pass-bar: #0a733a;
+  --color-miss-bar: #b3261e;
 
-  --color-accent: #2347d9;
-  --color-accent-ink: #ffffff;
-  --color-accent-wash: #eef1fe;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
-  /* A size that has been measured. */
-  --color-fits: #0f7a3d;
-  /* An honest refusal. */
-  --color-wont: #c02617;
+  --radius-control: 14px;
+  --radius-sheet: 22px;
+  --radius-paper: 3px;
 
-  /*
-   * The one inverted panel on the site.
-   *
-   * Neon does not exist on a white page. A glow is light added to darkness, and
-   * against `canvas` the same effect reads as a smudge — so the sweep gets somewhere
-   * to live rather than being talked out of its own physics. It is a fixed dark
-   * ground in both themes, which is also why it is its own token and not a shade of
-   * `surface`: `surface` flips with the theme and this deliberately does not.
-   *
-   * Used once, on the measured claim, because a second inverted panel would make it
-   * a style rather than an emphasis.
-   */
-  --color-stage: #080b11;
-  --color-stage-ink: #eef1f6;
-  --color-stage-soft: #97a3b6;
-  --color-stage-edge: #1d2534;
-
-  /*
-   * The panel keeps the dark theme's accent and green in both themes, because the
-   * panel is dark in both. Cobalt `#2347d9` on this ground is 2.8:1 and the light
-   * `fits` green is 3.6:1 — neither passes, and the glow drawn in the darker cobalt
-   * reads as a smudge rather than as light. The rule is still one accent; this is
-   * the same accent at the value the background requires.
-   */
-  --color-stage-accent: #6f8dff;
-  --color-stage-fits: #4ade80;
-
-  /*
-   * Radius lock: 12px on everything interactive, 18px on the drop zone alone.
-   * Mixed radii was one of the tells in the previous build.
-   */
-  --radius-card: 12px;
-  --radius-drop: 18px;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/*
- * Dark mode overrides the variables on :root, NOT inside a second `@theme`.
- *
- * This matters and is easy to get wrong. Tailwind v4 hoists `@theme` out of any
- * `@media` wrapper, so a nested dark `@theme` does not become conditional - it
- * simply emits later and wins unconditionally. The first version of this file did
- * exactly that, and the result was that light mode never existed: every visitor got
- * the dark palette and nothing failed, because the page was internally consistent.
- *
- * Overriding `var()` values at `:root` inside a real media query is the arrangement
- * that actually works, since every Tailwind utility reads the variable at use time.
- */
+/* Set on :root, never in a second @theme, which Tailwind would apply to everybody. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --color-canvas: #0b0e14;
-    --color-surface: #141922;
-    --color-edge: #252c39;
-    --color-ink: #eef1f6;
-    --color-ink-soft: #94a0b3;
-
-    /* Lifted so text-on-accent and accent-on-canvas both still clear AA. */
-    --color-accent: #6f8dff;
-    --color-accent-ink: #0b0e14;
-    --color-accent-wash: #18203a;
-
-    --color-fits: #4ade80;
-    --color-wont: #ff7a6b;
-
-    /* Lifted off the canvas rather than matching it, or the panel disappears. */
-    --color-stage: #111825;
-    --color-stage-edge: #2b3650;
+  :root:not([data-theme="light"]) {
+    --color-canvas: #0d0e0c;
+    --color-surface: #181a16;
+    --color-sunk: #22251f;
+    --color-ink: #f2f4ee;
+    --color-soft: #a6ac9f;
+    --color-line: #2d3129;
+    --color-pass: #4fdc8b;
+    --color-miss: #ff8f80;
+    color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --color-canvas: #0d0e0c;
+  --color-surface: #181a16;
+  --color-sunk: #22251f;
+  --color-ink: #f2f4ee;
+  --color-soft: #a6ac9f;
+  --color-line: #2d3129;
+  --color-pass: #4fdc8b;
+  --color-miss: #ff8f80;
+  color-scheme: dark;
+}
+:root {
+  color-scheme: light;
+  --bar: 64px;
+  --safe: env(safe-area-inset-bottom, 0px);
 }
 
 html {
-  color-scheme: light dark;
+  -webkit-text-size-adjust: 100%;
+  background: var(--color-canvas);
 }
-
 body {
+  min-height: 100dvh;
   background: var(--color-canvas);
   color: var(--color-ink);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", Roboto, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-
-/*
- * Every file size in the product.
- *
- * Geist Mono rather than `font-variant-numeric` on a system stack: sizes sit in
- * columns and recompute in place while a job runs, and a real monospace with drawn
- * tabular figures holds those columns still in a way synthesised tabular numerals
- * on an unknown system font cannot.
- */
-.tabular {
-  font-family: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  font: 400 16px/1.45 var(--font-sans);
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
 }
+button { cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; }
+h1, h2, h3 { text-wrap: balance; }
 
-/* Focus that is visible on both themes without drawing a box in the layout. */
-:where(button, a, input, select, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+@layer base {
+  :where(button, a, input, select, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+    border-radius: 6px;
   }
 }
 
-/*
- * Lenis, the minimum it needs.
- *
- * Only in effect while it is actually running — it adds these classes itself, and
- * under a reduced-motion or Save-Data budget it is never constructed, so none of
- * this applies and the browser's own scrolling is untouched.
- */
-html.lenis,
-html.lenis body {
-  height: auto;
+@layer components {
+  /* ------------------------------------------------------------------ type */
+  .figure {
+    font-stretch: 75%;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 0.86;
+  }
+  /* As large as asked for, and never wider than the screen. --n is how many characters. */
+  .figure-fit { font-size: min(var(--max), calc((100vw - 40px) / (var(--n) * 0.48 + 0.55))); white-space: nowrap; }
+  .figure-unit { font-size: 0.34em; margin-left: 0.12em; letter-spacing: -0.01em; }
+  .wordmark { font-stretch: 112%; font-weight: 750; letter-spacing: -0.035em; font-size: 20px; line-height: 1; }
+  .title { font-weight: 650; font-size: 1.375rem; line-height: 1.15; letter-spacing: -0.02em; }
+  .display { font-stretch: 88%; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+  .label { font-weight: 600; font-size: 0.9375rem; }
+  .small { font-size: 0.875rem; line-height: 1.4; }
+
+  /* --------------------------------------------------------------- buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    min-height: 48px; padding: 0 20px;
+    border-radius: var(--radius-control);
+    font-weight: 650; font-size: 1rem; letter-spacing: -0.01em; white-space: nowrap;
+    transition: transform 120ms var(--ease-out), background-color 120ms, opacity 120ms;
+    user-select: none;
+  }
+  .btn:active:not(:disabled) { transform: scale(0.975); }
+  .btn:disabled { opacity: 0.4; }
+  .btn-go { background: var(--color-ink); color: var(--color-canvas); }
+  .btn-save { background: var(--color-tape); color: var(--color-tape-ink); }
+  .btn-plain { background: var(--color-sunk); color: var(--color-ink); }
+  .btn-ghost { background: transparent; }
+  .btn-line { box-shadow: inset 0 0 0 1.5px var(--color-line); }
+  .btn-big { min-height: 60px; font-size: 1.125rem; }
+  @media (hover: hover) {
+    .btn-go:hover:not(:disabled) { background: color-mix(in oklab, var(--color-ink) 86%, var(--color-canvas)); }
+    .btn-save:hover:not(:disabled) { background: color-mix(in oklab, var(--color-tape) 88%, #fff); }
+    .btn-plain:hover:not(:disabled) { background: color-mix(in oklab, var(--color-sunk) 88%, var(--color-ink)); }
+    .btn-line:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px var(--color-ink); }
+    .icon-btn:hover:not(:disabled) { background: var(--color-sunk); }
+    .row-btn:hover { background: color-mix(in oklab, var(--color-sunk) 55%, transparent); }
+  }
+  .icon-btn {
+    display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none;
+    border-radius: var(--radius-control);
+    transition: background-color 120ms, transform 120ms var(--ease-out);
+  }
+  .icon-btn:active:not(:disabled) { transform: scale(0.92); }
+  .icon-btn:disabled { opacity: 0.3; }
+  .link { font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; text-decoration-color: color-mix(in oklab, currentColor 35%, transparent); }
+  @media (hover: hover) { .link:hover { text-decoration-color: currentColor; } }
+
+  /* ------------------------------------------------------------ rows, lists */
+  .rows > * + * { border-top: 1px solid var(--color-line); }
+  .row-btn { display: flex; width: 100%; align-items: center; gap: 16px; min-height: 64px; padding: 12px 0; text-align: left; transition: background-color 120ms; }
+
+  /* ----------------------------------------------------------------- inputs */
+  .field {
+    width: 100%; min-height: 52px; padding: 0 14px;
+    border-radius: var(--radius-control);
+    background: var(--color-surface); color: var(--color-ink);
+    box-shadow: inset 0 0 0 1.5px var(--color-line);
+    font-size: 1.0625rem;
+  }
+  .field::placeholder { color: var(--color-soft); opacity: 1; }
+  .field:focus { outline: none; box-shadow: inset 0 0 0 2.5px var(--color-ink); }
+  .field[aria-invalid="true"] { box-shadow: inset 0 0 0 2.5px var(--color-miss); }
+
+  /* ------------------------------------------------------------------ paper */
+  .paper {
+    background: var(--color-paper); border-radius: var(--radius-paper); overflow: hidden;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.07), 0 1px 2px rgb(0 0 0 / 0.12), 0 6px 18px rgb(0 0 0 / 0.1);
+  }
+  .skeleton { background: linear-gradient(100deg, var(--color-sunk) 40%, var(--color-surface) 50%, var(--color-sunk) 60%) 0 0 / 300% 100%; animation: sheen 1.6s linear infinite; }
+
+  /* ----------------------------------------------------------------- sheets */
+  dialog.sheet { margin: auto auto 0; width: 100%; max-width: 640px; max-height: 92dvh; padding: 0; border: 0; background: var(--color-canvas); color: inherit; border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; overflow: visible; }
+  dialog.sheet[open] { display: flex; flex-direction: column; animation: rise 260ms var(--ease-out); }
+  dialog.full { margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: var(--color-canvas); color: inherit; }
+  dialog.full[open] { display: flex; flex-direction: column; animation: fade 160ms linear; }
+  dialog::backdrop { background: rgb(8 9 7 / 0.5); animation: fade 200ms linear; }
+  @media (min-width: 768px) {
+    dialog.sheet { margin: auto; border-radius: var(--radius-sheet); max-width: 520px; max-height: 86dvh; }
+    dialog.sheet[open] { animation-name: arrive; }
+  }
+
+  /* ------------------------------------------------------------------- tape */
+  .tape {
+    --cell: 96px; --tick: var(--color-tape-ink);
+    background: var(--color-tape); color: var(--color-tape-ink);
+    overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding-left: 50%;
+    scrollbar-width: none; overscroll-behavior-x: contain; cursor: grab; touch-action: pan-x;
+  }
+  .tape::-webkit-scrollbar { display: none; }
+  .tape.dragging { cursor: grabbing; scroll-snap-type: none; }
+  .tape:focus-visible { outline-offset: -5px; outline-color: var(--color-tape-ink); }
+  .tape-track {
+    display: flex; width: max-content; min-width: 100%; padding: 0 50%; box-sizing: content-box;
+    background-origin: content-box; background-repeat: repeat-x;
+    background-image:
+      linear-gradient(90deg, var(--tick) 2.5px, transparent 0),
+      linear-gradient(90deg, var(--tick) 1.5px, transparent 0),
+      linear-gradient(90deg, var(--tick) 1.5px, transparent 0);
+    background-size: var(--cell) 32px, var(--cell) 22px, calc(var(--cell) / 10) 13px;
+    background-position: -1.25px 0, calc(var(--cell) / 2 - 0.75px) 0, -0.75px 0;
+  }
+  .tape-stop {
+    width: var(--cell); height: 92px; flex: none; padding: 0 0 12px 9px;
+    scroll-snap-align: start; display: flex; align-items: flex-end; text-align: left;
+    font-stretch: 75%; font-weight: 700; font-size: 27px; line-height: 1; letter-spacing: -0.01em;
+  }
+  .tape-stop small { font-size: 13px; margin-left: 3px; letter-spacing: 0; }
+  @media (min-width: 1024px) { .tape { --cell: 132px; } .tape-stop { height: 112px; font-size: 34px; } }
+
+  /* The ruled edge used wherever something has been measured. */
+  .ruled {
+    background-color: var(--color-tape); color: var(--color-tape-ink); background-repeat: repeat-x;
+    background-image: linear-gradient(90deg, var(--color-tape-ink) 1.5px, transparent 0), linear-gradient(90deg, var(--color-tape-ink) 1.5px, transparent 0);
+    background-size: 10% 46%, 2% 24%;
+  }
+
+  /* ------------------------------------------------------------------ words */
+  .prose h1 { font-stretch: 88%; font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-size: clamp(2.5rem, 9vw, 4rem); }
+  .prose h1 + p { margin-top: 14px; }
+  .prose h2 { margin-top: 44px; font-weight: 650; font-size: 1.375rem; line-height: 1.15; letter-spacing: -0.02em; }
+  .prose h3 { margin-top: 24px; font-weight: 650; }
+  .prose p { margin-top: 12px; line-height: 1.6; }
+  .prose ul { margin-top: 12px; padding-left: 20px; list-style: disc; }
+  .prose li { margin-top: 8px; line-height: 1.6; }
+  .prose :where(p, li, td) a:not(.btn) { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+  /* ---------------------------------------------------------------- segments */
+  .segments { display: inline-flex; gap: 22px; }
+  .segments > button { min-height: 44px; font-weight: 600; font-size: 1.0625rem; color: var(--color-soft); box-shadow: inset 0 -3px 0 transparent; transition: color 120ms, box-shadow 160ms; }
+  .segments > button[aria-selected="true"], .segments > button[aria-checked="true"] { color: var(--color-ink); box-shadow: inset 0 -3px 0 var(--color-ink); }
+  .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .choice { min-height: 44px; padding: 0 16px; border-radius: var(--radius-control); font-weight: 600; background: var(--color-sunk); transition: background-color 120ms, color 120ms; }
+  .choice[aria-checked="true"], .choice[aria-pressed="true"] { background: var(--color-ink); color: var(--color-canvas); }
 }
 
-.lenis.lenis-smooth {
-  scroll-behavior: auto !important;
-}
+/* ------------------------------------------------------------------ movement */
+@keyframes sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes rise { from { transform: translateY(100%); } }
+@keyframes arrive { from { transform: translateY(16px); opacity: 0; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+/* A tape let go of: it runs back from where the file was to where it is now. */
+@keyframes reel-in { from { transform: scaleX(var(--from, 1)); } }
+.enter { animation: enter 320ms var(--ease-out) backwards; }
+.reel-in { animation: reel-in 520ms cubic-bezier(0.3, 0, 0.15, 1) backwards; }
 
-.lenis.lenis-stopped {
-  overflow: hidden;
-}
+::view-transition-old(root) { animation: 90ms linear both reverse fade; }
+::view-transition-new(root) { animation: 200ms var(--ease-out) both enter; }
 
-/*
- * The neon tube.
- *
- * Four shadows, not one. A single large glow is what a blur filter looks like; what
- * a lit tube looks like is a nearly white core, a tight saturated ring, a mid falloff
- * and a wide dim wash — each an order of magnitude softer than the last. The core is
- * white rather than accent-coloured on purpose: a real tube over-exposes at the
- * centre and only shows its colour in the halo, and skipping that is most of why a
- * CSS "neon" usually reads as a coloured line.
- *
- * The vertical fade keeps it from ending in two hard corners, which nothing that
- * emits light does.
- */
-.neon-bar {
-  /* Overridable, so the tube can be lit in something else where that ever makes
-     sense. It defaults to the panel's accent rather than the page's. */
-  --neon: var(--color-stage-accent);
-
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    color-mix(in srgb, var(--neon) 20%, white) 14%,
-    color-mix(in srgb, var(--neon) 10%, white) 50%,
-    color-mix(in srgb, var(--neon) 20%, white) 86%,
-    transparent 100%
-  );
-  box-shadow:
-    0 0 2px 0 color-mix(in srgb, var(--neon) 40%, white),
-    0 0 9px 1px var(--neon),
-    0 0 26px 5px color-mix(in srgb, var(--neon) 55%, transparent),
-    0 0 64px 16px color-mix(in srgb, var(--neon) 22%, transparent);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::view-transition-old(root), ::view-transition-new(root) {
+    animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+  }
 }

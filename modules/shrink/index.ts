@@ -423,7 +423,7 @@ function describeUndecodable(sourceType: string): string {
       "it in Photos and share it as a JPEG."
     );
   }
-  return "This image could not be read — it may be damaged or in an unsupported format.";
+  return "This image could not be read. It may be damaged or in an unsupported format.";
 }
 
 /**

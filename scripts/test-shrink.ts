@@ -254,6 +254,7 @@ async function main(): Promise<void> {
       let megapixels = 0;
       const pointless: string[] = [];
       const codec = {
+        prepare: nodeCodec.prepare,
         async encodePixels(...args: Parameters<typeof nodeCodec.encodePixels>) {
           megapixels += (args[1].width * args[1].height) / 1e6;
           return nodeCodec.encodePixels(...args);

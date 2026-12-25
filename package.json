@@ -10,7 +10,7 @@
     "fixtures": "tsx scripts/make-fixtures.ts",
     "test:shrink": "NODE_OPTIONS=--conditions=react-server tsx scripts/test-shrink.ts",
     "test:bytes": "tsx scripts/test-bytes.ts",
-    "test": "npm run test:bytes && npm run test:pack && npm run test:image && npm run test:shrink && npm run test:split && npm run test:tools && npm run test:regressions",
+    "test": "npm run test:bytes && npm run test:pack && npm run test:image && npm run test:shrink && npm run test:split && npm run test:tools && npm run test:prepare && npm run test:chain && npm run test:regressions",
     "test:pack": "tsx scripts/test-pack.ts",
     "test:browser": "tsx scripts/test-browser.ts",
     "test:all": "npm run typecheck && npm run test && npm run build:server && npm run build:static && npm run test:browser && npm run test:static && npm run test:recovery",
@@ -25,14 +25,15 @@
     "prebuild:static": "npm run copy:pdfjs",
     "prebuild:server": "npm run copy:pdfjs",
     "test:regressions": "NODE_OPTIONS=--conditions=react-server tsx scripts/test-regressions.ts",
-    "test:recovery": "tsx scripts/test-recovery.ts"
+    "test:chain": "NODE_OPTIONS=--conditions=react-server tsx scripts/test-chain.ts",
+    "test:recovery": "tsx scripts/test-recovery.ts",
+    "test:prepare": "NODE_OPTIONS=--conditions=react-server tsx scripts/test-prepare.ts"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.1",
     "@phosphor-icons/react": "^2.1.10",
+    "docx": "^9.21.0",
     "fflate": "^0.8.4",
-    "lenis": "^1.3.26",
-    "motion": "^13.2.0",
     "next": "^15.5.31",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",

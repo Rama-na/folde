@@ -1,3 +1,6 @@
+import type { FileKind } from "@/lib/file-type";
+import type { Requirement } from "@/lib/presets";
+import type { Check, Edit } from "@/modules/prepare/types";
 import type { Rung } from "@/modules/shrink/types";
 
 /**
@@ -7,6 +10,15 @@ import type { Rung } from "@/modules/shrink/types";
  * message shape cannot compile on one side and not the other.
  */
 
+/** What to do with one file. */
+export type FileTask =
+  /** Already small enough to travel as it is. */
+  | { kind: "leave" }
+  /** An email attachment: get under this many bytes. */
+  | { kind: "fit"; target: number }
+  /** A form: meet every rule it has. */
+  | { kind: "meet"; rule: Requirement; edit?: Edit };
+
 export interface WorkerFile {
   id: string;
   name: string;
@@ -15,37 +27,38 @@ export interface WorkerFile {
    * them one at a time and forty scans never have to fit in memory together.
    */
   file: Blob;
+  task: FileTask;
 }
 
-export type WorkerRequest = {
-      type: "shrink";
-      files: WorkerFile[];
-      /** Byte target per file id. A null target means leave that file alone. */
-      targets: Array<[string, number | null]>;
-      /**
-       * The largest a single attachment can be, for a mail job.
-       *
-       * Null for a portal upload, which is how the worker knows not to divide
-       * anything: a form asking for one document is not helped by three.
-       */
-      splitBelow?: number | null;
-      /** A portal asks for JPEG, so a photo in any other format is converted. */
-      jpegOnly?: boolean;
-    };
+export interface WorkerRequest {
+  type: "shrink";
+  files: WorkerFile[];
+  /**
+   * The largest a single attachment can be, for a mail job.
+   *
+   * Null for a form, which is how the worker knows not to divide anything: a form
+   * asking for one document is not helped by three.
+   */
+  splitBelow: number | null;
+}
 
 export interface FileOutcome {
   id: string;
   name: string;
   originalSize: number;
-  /** Measured length of the bytes below. Never an estimate. */
+  /** Measured length of the file below. Never an estimate. */
   size: number;
-  bytes: ArrayBuffer;
+  /** A Blob, so a phone can keep finished files on disk and not in memory. */
+  file: Blob;
+  kind: FileKind;
   rung: Rung;
   ok: boolean;
   textPreserved: boolean;
   shortfall?: string;
+  /** The receipt: every rule, read back from the finished file. */
+  checks: Check[];
   /** Anything that changed and cannot be seen by looking at the file. */
-  notes?: string[];
+  notes: string[];
   /**
    * Set when this outcome is one piece of a document that had to be divided to
    * travel at all. The user has to be told this happened — they are about to send

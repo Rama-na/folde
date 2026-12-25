@@ -1,4 +1,4 @@
-import { zipSync } from "fflate";
+import { Zip, ZipPassThrough } from "fflate";
 import type { Batch } from "@/modules/pack";
 
 /**
@@ -13,7 +13,7 @@ import type { Batch } from "@/modules/pack";
 
 export interface DeliverableFile {
   name: string;
-  bytes: Uint8Array;
+  file: Blob;
 }
 
 /**
@@ -23,12 +23,65 @@ export interface DeliverableFile {
  * compressed — deflating them again burns seconds of phone battery to save
  * approximately nothing, and it is also what the packer's size arithmetic assumes.
  */
-export function zipBatch(files: readonly DeliverableFile[]): Uint8Array {
-  const entries: Record<string, [Uint8Array, { level: 0 }]> = {};
-  for (const file of files) {
-    entries[uniqueName(entries, file.name)] = [file.bytes, { level: 0 }];
-  }
-  return zipSync(entries, { level: 0 });
+export async function zipFiles(files: readonly DeliverableFile[]): Promise<Blob> {
+  const parts: BlobPart[] = [];
+  const finished = new Promise<void>((resolve, reject) => {
+    const zip = new Zip((error, chunk, final) => {
+      if (error) return reject(error);
+      parts.push(chunk as Uint8Array<ArrayBuffer>);
+      if (final) resolve();
+    });
+    void (async () => {
+      for (const { name, file } of distinctNames(files)) {
+        const entry = new ZipPassThrough(name);
+        zip.add(entry);
+        entry.push(new Uint8Array(await file.arrayBuffer()), true);
+      }
+      zip.end();
+    })().catch(reject);
+  });
+  await finished;
+  return new Blob(parts, { type: "application/zip" });
+}
+
+/**
+ * The same files, with no two sharing a name.
+ *
+ * Two photos called `image.jpg` land in a downloads folder as `image.jpg` and
+ * `image (1).jpg`, in whichever order the browser felt like, and in a ZIP the second
+ * replaces the first. Naming them here means the names on the screen are the names of
+ * the files.
+ */
+export function distinctNames<T extends { name: string }>(files: readonly T[]): T[] {
+  const taken = new Set<string>();
+  return files.map((file) => {
+    const name = freeName(file.name, taken);
+    taken.add(name.toLowerCase());
+    return name === file.name ? file : { ...file, name };
+  });
+}
+
+export function freeName(name: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(name.toLowerCase())) return name;
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  let n = 2;
+  while (taken.has(`${stem} (${n})${ext}`.toLowerCase())) n++;
+  return `${stem} (${n})${ext}`;
+}
+
+/** What a person typed, made safe to be a file name, with its ending kept. */
+export function renamed(from: string, typed: string): string {
+  const dot = from.lastIndexOf(".");
+  const ext = dot > 0 ? from.slice(dot) : "";
+  const stem = typed
+    .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^\.+/, "");
+  const bare = ext && stem.toLowerCase().endsWith(ext.toLowerCase()) ? stem.slice(0, -ext.length).trim() : stem;
+  return bare ? `${bare.slice(0, 120)}${ext}` : from;
 }
 
 /**
@@ -73,21 +126,18 @@ export function buildManifest(batches: readonly Batch[]): string {
     lines.push("");
   }
 
-  lines.push("Each part is complete on its own — nothing needs reassembling.");
+  lines.push("Each part is complete on its own. Nothing needs reassembling.");
   return lines.join("\n");
 }
 
 /**
  * Save a file to the user's device.
  *
- * Revoking the object URL on the next frame rather than immediately: Safari has not
- * finished reading it when the click returns, and revoking too early produces a
- * download that silently does nothing.
+ * The address is let go a minute later, not at once: Safari has not finished reading it
+ * when the click returns, and letting go too early saves nothing and says nothing.
  */
 export function downloadFile(file: DeliverableFile): void {
-  const url = URL.createObjectURL(
-    new Blob([toArrayBuffer(file.bytes)], { type: mimeFor(file.name) }),
-  );
+  const url = URL.createObjectURL(file.file);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = file.name;
@@ -95,7 +145,7 @@ export function downloadFile(file: DeliverableFile): void {
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  requestAnimationFrame(() => URL.revokeObjectURL(url));
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /**
@@ -168,7 +218,7 @@ export async function shareFiles(
 }
 
 function toWebFile(file: DeliverableFile): File {
-  return new File([toArrayBuffer(file.bytes)], file.name, {
+  return new File([file.file], file.name, {
     type: mimeFor(file.name),
   });
 }
@@ -185,27 +235,13 @@ function mimeFor(name: string): string {
       return "image/jpeg";
     case "png":
       return "image/png";
+    case "docx":
+      return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     case "txt":
       return "text/plain";
     default:
       return "application/octet-stream";
   }
-}
-
-function uniqueName(taken: Record<string, unknown>, name: string): string {
-  if (!(name in taken)) return name;
-  const dot = name.lastIndexOf(".");
-  const stem = dot > 0 ? name.slice(0, dot) : name;
-  const ext = dot > 0 ? name.slice(dot) : "";
-  let n = 2;
-  while (`${stem} (${n})${ext}` in taken) n++;
-  return `${stem} (${n})${ext}`;
-}
-
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  const copy = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(copy).set(bytes);
-  return copy;
 }
 
 function delay(ms: number): Promise<void> {

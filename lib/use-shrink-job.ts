@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FileOutcome, WorkerRequest, WorkerResponse } from "@/workers/protocol";
+import type { FileOutcome, WorkerFile, WorkerRequest, WorkerResponse } from "@/workers/protocol";
 import { useLeaveWarning } from "./use-leave-warning";
 import { WorkerLink } from "./worker-link";
 
@@ -22,18 +22,10 @@ export type ShrinkPhase =
   /** The worker died. What finished is kept, and the rest can be tried again. */
   | "interrupted";
 
-export interface ShrinkJobFile {
-  id: string;
-  name: string;
-  file: Blob;
-}
-
 export interface ShrinkJob {
-  files: readonly ShrinkJobFile[];
-  targets: ReadonlyMap<string, number | null>;
-  /** Largest a single attachment may be, for a mail job. Null for a portal. */
+  files: readonly WorkerFile[];
+  /** Largest a single attachment may be, for a mail job. Null for a form. */
   splitBelow: number | null;
-  jpegOnly: boolean;
 }
 
 export interface ShrinkJobState {
@@ -66,7 +58,7 @@ export function useShrinkJob() {
   useEffect(() => () => link.current?.end(), []);
   useLeaveWarning(state.phase === "running");
 
-  const launch = useCallback((files: readonly ShrinkJobFile[]) => {
+  const launch = useCallback((files: readonly WorkerFile[]) => {
     const current = job.current;
     if (!current) return;
     link.current ??= new WorkerLink(
@@ -86,13 +78,7 @@ export function useShrinkJob() {
     let latest: string | null = null;
 
     link.current.start(
-      {
-        type: "shrink",
-        files: files.map((f) => ({ id: f.id, name: f.name, file: f.file })),
-        targets: files.map((f) => [f.id, current.targets.get(f.id) ?? null]),
-        splitBelow: current.splitBelow,
-        jpegOnly: current.jpegOnly,
-      },
+      { type: "shrink", files: [...files], splitBelow: current.splitBelow },
       {
         message(message) {
           switch (message.type) {

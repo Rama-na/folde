@@ -109,8 +109,8 @@ export function planDelivery(
       targets,
       reason:
         k === 1
-          ? `Compressing these will get all ${items.length} files into a single email instead of ${untouched}.`
-          : `Compressing these will get it down to ${k} emails instead of ${untouched}.`,
+          ? `All ${items.length} files should go in one email instead of ${untouched}.`
+          : `They should go in ${k} emails instead of ${untouched}.`,
     };
   }
 

@@ -115,7 +115,7 @@ export async function pdfToImages(
     if (err instanceof Error && err.name === "Cancelled") throw err;
     return {
       ok: false,
-      reason: "This PDF could not be opened for rendering — it may be damaged.",
+      reason: "This PDF could not be opened for rendering. It may be damaged.",
     };
   }
 

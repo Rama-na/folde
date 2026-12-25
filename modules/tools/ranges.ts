@@ -27,3 +27,15 @@ export function parseRanges(input: string, pages: number): number[] {
   }
   return out;
 }
+
+/** 1, 2, 3, 7 written as 1-3, 7. */
+export function spansOf(pages: readonly number[]): string {
+  const sorted = [...new Set(pages)].sort((a, b) => a - b);
+  const spans: [number, number][] = [];
+  for (const n of sorted) {
+    const last = spans[spans.length - 1];
+    if (last && last[1] === n - 1) last[1] = n;
+    else spans.push([n, n]);
+  }
+  return spans.map(([a, b]) => (a === b ? String(a) : `${a}-${b}`)).join(", ");
+}

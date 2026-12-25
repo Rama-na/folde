@@ -1,4 +1,11 @@
-import type { ImageCodec, ImageSize, RawPixels, TranscodeRequest } from "./types";
+import type {
+  ImageCodec,
+  ImageSize,
+  PreparedPicture,
+  PrepareRequest,
+  RawPixels,
+  TranscodeRequest,
+} from "./types";
 
 /**
  * The browser image codec, built on OffscreenCanvas so it runs inside a Web Worker
@@ -52,7 +59,83 @@ export const browserCodec: ImageCodec = {
     });
     return encode(bitmap, width, height, quality);
   },
+
+  async prepare(source: Uint8Array, request: PrepareRequest): Promise<PreparedPicture> {
+    const { turn, crop, width, height, retouch } = request;
+    const blob = new Blob([toArrayBuffer(source)], { type: request.sourceType });
+    const whole = await createImageBitmap(blob);
+    try {
+      const sideways = turn === 90 || turn === 270;
+      const turned = { width: sideways ? whole.height : whole.width, height: sideways ? whole.width : whole.height };
+      const canvas = new OffscreenCanvas(width, height);
+      const ctx = canvas.getContext("2d", { willReadFrequently: Boolean(retouch) });
+      if (!ctx) throw new Error("2D canvas unavailable in this worker");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      // Straight from a twelve-megapixel photo to 200 pixels in one step skips most of
+      // the picture and comes out jagged, so it is halved until the last step is small.
+      const region = await cutOut(whole, turn, turned, crop, Math.max(width, height));
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(region, 0, 0, width, height);
+      region.close();
+      if (retouch) {
+        const pixels = ctx.getImageData(0, 0, width, height);
+        retouch(pixels.data, width, height);
+        ctx.putImageData(pixels, 0, 0);
+      }
+      return {
+        async encode(quality) {
+          const encoded = await canvas.convertToBlob({ type: "image/jpeg", quality });
+          return new Uint8Array(await encoded.arrayBuffer());
+        },
+        close() {
+          canvas.width = 1;
+          canvas.height = 1;
+        },
+      };
+    } finally {
+      whole.close();
+    }
+  },
 };
+
+/** The chosen part of a picture, turned the right way, no more than twice the size needed. */
+async function cutOut(
+  whole: ImageBitmap,
+  turn: PrepareRequest["turn"],
+  turned: ImageSize,
+  crop: PrepareRequest["crop"],
+  longEdge: number,
+): Promise<ImageBitmap> {
+  let width = Math.max(1, Math.round(crop.width * turned.width));
+  let height = Math.max(1, Math.round(crop.height * turned.height));
+  const first = Math.min(1, 4_096 / Math.max(width, height));
+  let canvas = new OffscreenCanvas(Math.round(width * first), Math.round(height * first));
+  let ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("2D canvas unavailable in this worker");
+  ctx.imageSmoothingQuality = "high";
+  ctx.scale(first, first);
+  ctx.translate(-crop.x * turned.width, -crop.y * turned.height);
+  ctx.translate(turned.width / 2, turned.height / 2);
+  ctx.rotate((turn * Math.PI) / 180);
+  ctx.drawImage(whole, -whole.width / 2, -whole.height / 2);
+
+  width = canvas.width;
+  height = canvas.height;
+  while (Math.max(width, height) > longEdge * 2) {
+    width = Math.max(1, Math.round(width / 2));
+    height = Math.max(1, Math.round(height / 2));
+    const half = new OffscreenCanvas(width, height);
+    ctx = half.getContext("2d");
+    if (!ctx) throw new Error("2D canvas unavailable in this worker");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(canvas, 0, 0, width, height);
+    canvas.width = 1;
+    canvas = half;
+  }
+  return canvas.transferToImageBitmap();
+}
 
 async function encode(
   bitmap: ImageBitmap,

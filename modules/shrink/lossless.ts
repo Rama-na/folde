@@ -61,7 +61,7 @@ export async function inspectPdf(
   } catch {
     return {
       ok: false,
-      reason: "This file could not be opened as a PDF — it may be damaged.",
+      reason: "This file could not be opened as a PDF. It may be damaged.",
     };
   }
 }

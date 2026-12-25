@@ -15,10 +15,10 @@ export const metadata: Metadata = {
 export default function Refunds() {
   return (
     <>
-      <h1 className="text-3xl font-semibold tracking-tight">
+      <h1>
         Refunds and cancellation
       </h1>
-      <p className="text-ink-soft">Last updated 2 October 2026.</p>
+      <p className="text-soft">Last updated 2 October 2026.</p>
 
       <h2>Cancelling</h2>
       <p>

@@ -10,8 +10,8 @@ export const metadata: Metadata = {
 export default function Terms() {
   return (
     <>
-      <h1 className="text-3xl font-semibold tracking-tight">Terms of use</h1>
-      <p className="text-ink-soft">Last updated 2 October 2026.</p>
+      <h1>Terms of use</h1>
+      <p className="text-soft">Last updated 2 October 2026.</p>
 
       <h2>Who we are</h2>
       <p>

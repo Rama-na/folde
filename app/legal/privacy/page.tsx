@@ -4,7 +4,7 @@ import { BRAND } from "@/lib/brand";
 export const metadata: Metadata = {
   title: `Privacy ${BRAND.separator} ${BRAND.name}`,
   description:
-    "What happens to your documents. The short version: for the free product, nothing — they never leave your device.",
+    "What happens to your documents. The short version: for the free product, nothing. They never leave your device.",
 };
 
 /**
@@ -15,8 +15,8 @@ export const metadata: Metadata = {
 export default function Privacy() {
   return (
     <>
-      <h1 className="text-3xl font-semibold tracking-tight">Privacy</h1>
-      <p className="text-ink-soft">Last updated 2 October 2026.</p>
+      <h1>Privacy</h1>
+      <p className="text-soft">Last updated 2 October 2026.</p>
 
       <h2>The short version</h2>
       <p>

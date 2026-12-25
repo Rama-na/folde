@@ -1,6 +1,13 @@
 import "server-only";
 import sharp from "sharp";
-import type { ImageCodec, ImageSize, RawPixels, TranscodeRequest } from "./types";
+import type {
+  ImageCodec,
+  ImageSize,
+  PreparedPicture,
+  PrepareRequest,
+  RawPixels,
+  TranscodeRequest,
+} from "./types";
 
 /**
  * The Node-side image codec, used by the test runner and by any future server path.
@@ -46,5 +53,36 @@ export const nodeCodec: ImageCodec = {
       .jpeg({ quality: Math.round(quality * 100) })
       .toBuffer();
     return new Uint8Array(out);
+  },
+
+  async prepare(source: Uint8Array, request: PrepareRequest): Promise<PreparedPicture> {
+    const { turn, crop, width, height, retouch } = request;
+    const upright = await sharp(source).autoOrient().flatten({ background: "#ffffff" }).toBuffer();
+    const { data: turned, info } = await sharp(upright).rotate(turn).toBuffer({ resolveWithObject: true });
+    const left = Math.min(info.width - 1, Math.round(crop.x * info.width));
+    const top = Math.min(info.height - 1, Math.round(crop.y * info.height));
+    const { data } = await sharp(turned)
+      .extract({
+        left,
+        top,
+        width: Math.min(info.width - left, Math.max(1, Math.round(crop.width * info.width))),
+        height: Math.min(info.height - top, Math.max(1, Math.round(crop.height * info.height))),
+      })
+      .resize(width, height, { fit: "fill" })
+      .toColourspace("srgb")
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    retouch?.(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), width, height);
+    return {
+      async encode(quality) {
+        const out = await sharp(data, { raw: { width, height, channels: 4 } })
+          .removeAlpha()
+          .jpeg({ quality: Math.max(1, Math.round(quality * 100)) })
+          .toBuffer();
+        return new Uint8Array(out);
+      },
+      close() {},
+    };
   },
 };

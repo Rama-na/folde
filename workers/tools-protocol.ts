@@ -25,15 +25,14 @@ export type ToolOp =
   | { kind: "pdf-to-images"; file: ToolFile }
   | { kind: "protect"; files: ToolFile[]; password: string }
   | { kind: "unlock"; file: ToolFile; password: string }
-  /** Small renders of every page, for the organise grid to show real pages. */
-  | { kind: "thumbnails"; file: ToolFile };
+  | { kind: "to-word"; file: ToolFile };
 
 export type ToolRequest = ToolOp;
 
 export interface ToolOutput {
   name: string;
-  bytes: ArrayBuffer;
-  /** Measured length of `bytes`. Never an estimate. */
+  file: Blob;
+  /** Measured length of `file`. Never an estimate. */
   size: number;
   /** What happened to anything that is not visible on the page. */
   notes?: string[];
@@ -46,9 +45,7 @@ export type ToolResponse =
       total: number;
       current: string;
     }
-  /** Streamed rather than collected: a long document is hundreds of megabytes. */
   | { type: "output"; output: ToolOutput }
-  | { type: "thumbnail"; page: number; of: number; bytes: ArrayBuffer }
   | {
       type: "done";
       /** Files that could not be used, named. Never silently dropped. */

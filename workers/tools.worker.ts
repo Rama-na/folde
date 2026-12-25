@@ -9,7 +9,11 @@ import {
   rebuildPdf,
   unlockPdf,
 } from "@/modules/tools";
-import { transferable } from "./transfer";
+import { detectType } from "@/lib/file-type";
+import { openPdf } from "@/modules/pdf/browser";
+import { browserCodec } from "@/modules/shrink/codec-browser";
+import { pdfToWord } from "@/modules/tools/word";
+import { asBlob } from "./blob";
 import type {
   ToolFile,
   ToolOp,
@@ -124,25 +128,21 @@ async function run(op: ToolOp): Promise<void> {
         return finish();
       }
 
-      case "thumbnails": {
-        // Deliberately tiny. These exist so somebody can tell page 7 from page 8
-        // while dragging them around, and a legible thumbnail at 36 DPI is a
-        // hundredth of the memory of a legible page.
-        await renderPdfPages(
-          await read(op.file),
-          { dpi: 36, quality: 0.6 },
-          (rendered) => {
-            post(
-              {
-                type: "thumbnail",
-                      page: rendered.page,
-                of: rendered.of,
-                bytes: transferable(rendered.bytes),
-              },
-              true,
-            );
-          },
+      case "to-word": {
+        const result = await pdfToWord(await read(op.file), openPdf, (page, of) =>
+          post({ type: "progress", done: page - 1, total: of, current: `Reading page ${page} of ${of}` }),
         );
+        if (!result.ok) return fail(result.reason);
+        const type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        post({
+          type: "output",
+          output: {
+            name: op.file.name.replace(/(\.pdf)?$/i, ".docx"),
+            file: asBlob(result.bytes, type),
+            size: result.size,
+            notes: result.notes,
+          },
+        });
         return finish();
       }
     }
@@ -160,7 +160,19 @@ async function read({ file }: ToolFile): Promise<Uint8Array> {
 }
 
 async function readAll(files: readonly ToolFile[]) {
-  return Promise.all(files.map(async (f) => ({ name: f.name, bytes: await read(f) })));
+  return Promise.all(files.map(async (f) => ({ name: f.name, bytes: await readable(await read(f)) })));
+}
+
+/** iPhone photos, turned into JPG wherever the browser can open them. */
+async function readable(bytes: Uint8Array): Promise<Uint8Array> {
+  if (detectType(bytes).kind !== "heic") return bytes;
+  try {
+    const size = await browserCodec.probeSize(bytes, "image/heic");
+    return await browserCodec.transcodeJpeg(bytes, { ...size, quality: 0.92, sourceType: "image/heic" });
+  } catch {
+    // Left as it is. The tool refuses it by name, with what to do about it.
+    return bytes;
+  }
 }
 
 /**
@@ -176,11 +188,8 @@ function suffixed(name: string, what: string): string {
 }
 
 function emit(name: string, output: Uint8Array, notes?: string[]): void {
-  const buffer = transferable(output);
-  post(
-    { type: "output", output: { name, bytes: buffer, size: buffer.byteLength, notes } },
-    true,
-  );
+  const file = asBlob(output);
+  post({ type: "output", output: { name, file, size: file.size, notes } });
 }
 
 function finish(
@@ -196,20 +205,6 @@ function fail(message: string): void {
   post({ type: "error", message });
 }
 
-function post(message: ToolResponse, transfer = false): void {
-  if (!transfer) {
-    scope.postMessage(message);
-    return;
-  }
-  const buffer =
-    message.type === "output"
-      ? message.output.bytes
-      : message.type === "thumbnail"
-        ? message.bytes
-        : null;
-  // Transferred rather than copied. A structured clone of every page of a long
-  // document would double peak memory at exactly the wrong moment.
-  scope.postMessage(message, buffer ? [buffer] : []);
+function post(message: ToolResponse): void {
+  scope.postMessage(message);
 }
-
-

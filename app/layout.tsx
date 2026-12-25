@@ -1,40 +1,30 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { BRAND } from "@/lib/brand";
+import { THEME_SCRIPT } from "@/lib/theme-script";
 import "./globals.css";
 
 /*
- * Geist and Geist Mono, from files in this repository (SIL Open Font Licence, see
- * app/fonts/OFL.txt), cut down to the characters this site uses: 48 KB for both.
+ * Archivo, from a file in this repository (SIL Open Font Licence, see app/fonts/OFL.txt),
+ * cut down to the characters and the range of widths this site uses: 42 KB, one file.
  *
- * They used to come from Google at build time, which meant a build failed whenever
- * Google could not be reached. `adjustFontFallback` metric-matches the system stack,
- * so a slow swap costs no layout shift.
- *
- * Geist Mono earns its place separately. Every file size in the product is set in it,
- * and drawn tabular figures hold a column of recomputing numbers still.
+ * One family does every job. Condensed and heavy it is the numeral on a measuring tape;
+ * at its normal width it is the text. The system font is metric-matched underneath, so a
+ * slow connection sees words straight away and nothing moves when the file arrives.
  */
-const sans = localFont({
-  src: "./fonts/Geist-latin.woff2",
-  weight: "100 900",
-  variable: "--font-geist-sans",
+const archivo = localFont({
+  src: "./fonts/Archivo.woff2",
+  weight: "400 750",
+  declarations: [{ prop: "font-stretch", value: "75% 112%" }],
+  variable: "--font-archivo",
   display: "swap",
   adjustFontFallback: "Arial",
-});
-
-const mono = localFont({
-  src: "./fonts/GeistMono-latin.woff2",
-  weight: "100 900",
-  variable: "--font-geist-mono",
-  display: "swap",
-  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {
   title: `${BRAND.name} ${BRAND.separator} ${BRAND.tagline}`,
   description:
-    "Name a size limit and get files that land under it — for portal uploads that " +
-    "reject anything over 200 KB, and for email that bounces attachments.",
+    "Get photos and PDFs under the size limit of an exam form or an email. Each file is measured before you save it, and nothing leaves your device.",
 };
 
 /**
@@ -54,8 +44,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f6f8" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b0e14" },
+    { media: "(prefers-color-scheme: light)", color: "#f1f2ef" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0e0c" },
   ],
 };
 
@@ -63,7 +53,10 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
+    <html lang="en" className={archivo.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

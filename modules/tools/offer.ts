@@ -24,6 +24,7 @@ export type ToolId =
   | "organise"
   | "extract"
   | "to-images"
+  | "to-word"
   | "from-images"
   | "protect"
   | "unlock";
@@ -88,11 +89,22 @@ export function offeredTools(files: readonly AnalysedFile[]): Offer[] {
     detail: sentenceFor(files),
   });
 
-  if (readable.length >= 2) {
+  if (readable.length >= 1 && readable.length + images.length >= 2) {
     offers.push({
       id: "merge",
-      label: "Merge into one PDF",
-      detail: `${readable.length} documents, ${pageTotal} pages, in the order below.`,
+      label: "Join into one PDF",
+      detail:
+        images.length === 0
+          ? `${readable.length} documents, ${pageTotal} pages, in any order you like.`
+          : `${readable.length + images.length} files. Each photo gets its own page.`,
+    });
+  }
+
+  if (images.length >= 1 && readable.length === 0) {
+    offers.push({
+      id: "from-images",
+      label: images.length === 1 ? "Make it a PDF" : "Make one PDF",
+      detail: images.length === 1 ? "One page, nothing cropped." : `${images.length} photos, one on each page.`,
     });
   }
 
@@ -100,43 +112,30 @@ export function offeredTools(files: readonly AnalysedFile[]): Offer[] {
     const pages = readable[0].pages ?? 0;
     offers.push({
       id: "organise",
-      label: "Reorder, rotate or delete pages",
-      detail: `${pages} pages to rearrange.`,
+      label: "Arrange pages",
+      detail: `Move, turn or remove any of the ${pages} pages.`,
     });
+    offers.push({ id: "extract", label: "Take out pages", detail: "Keep the ones you pick as a new PDF." });
+  }
+
+  if (readable.length === 1) {
+    const pages = readable[0].pages ?? 1;
     offers.push({
-      id: "extract",
-      label: "Take out some pages",
-      detail: `Keep a range — 1-3, 7 — as its own PDF.`,
+      id: "to-images",
+      label: "Turn into photos",
+      detail: pages === 1 ? "One JPG of the page." : `${pages} JPGs, one for each page.`,
     });
+    offers.push({ id: "to-word", label: "Turn into Word", detail: "A text draft you can edit." });
   }
 
   if (readable.length >= 1) {
-    offers.push({
-      id: "to-images",
-      label: "Turn pages into images",
-      detail:
-        pageTotal > 0
-          ? `${pageTotal} JPEGs, one per page.`
-          : "One JPEG per page.",
-    });
     offers.push({
       id: "protect",
       label: "Add a password",
       detail:
         readable.length === 1
-          ? "Nobody opens it without the password — including you."
+          ? "Nobody opens it without the password, including you."
           : `Lock ${readable.length} documents with the same password.`,
-    });
-  }
-
-  if (images.length >= 1) {
-    offers.push({
-      id: "from-images",
-      label: images.length === 1 ? "Make it a PDF" : "Make one PDF",
-      detail:
-        images.length === 1
-          ? "One A4 page, centred, nothing cropped."
-          : `${images.length} photos, one per page, in the order below.`,
     });
   }
 
@@ -155,7 +154,7 @@ function sentenceFor(files: readonly AnalysedFile[]): string {
   const size = formatBytes(files.reduce((n, f) => n + f.size, 0));
 
   if (files.length === 1) {
-    return `Bring ${size} under a portal limit, or an email cap.`;
+    return `Bring ${size} under the limit of a form or an email.`;
   }
-  return `Bring ${files.length} files, ${size}, under a portal limit or an email cap.`;
+  return `Bring ${files.length} files, ${size}, under the limit of a form or an email.`;
 }

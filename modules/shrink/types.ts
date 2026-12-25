@@ -50,6 +50,23 @@ export interface ImageSize {
   height: number;
 }
 
+/** Turn, then crop, then resize. The crop is in fractions of the turned picture. */
+export interface PrepareRequest {
+  sourceType: string;
+  turn: 0 | 90 | 180 | 270;
+  crop: { x: number; y: number; width: number; height: number };
+  width: number;
+  height: number;
+  /** Changes the finished pixels (RGBA) in place, before encoding. */
+  retouch?: (data: Uint8ClampedArray, width: number, height: number) => void;
+}
+
+/** A finished picture, ready to be encoded as many times as a search needs. */
+export interface PreparedPicture {
+  encode(quality: number): Promise<Uint8Array>;
+  close(): void;
+}
+
 /**
  * One operation: JPEG in, smaller JPEG out.
  *
@@ -80,6 +97,8 @@ export interface ImageCodec {
     source: Uint8Array,
     request: TranscodeRequest,
   ): Promise<Uint8Array>;
+  /** Turn, crop and resize once, for a form that names exact dimensions. */
+  prepare(source: Uint8Array, request: PrepareRequest): Promise<PreparedPicture>;
   /**
    * Pixel dimensions of an image the way up a person sees it.
    *
