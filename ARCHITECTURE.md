@@ -158,8 +158,8 @@ Anybody with the link can open the file, and the screen says so.
 
 ## Prices
 
-Free: everything on the device, for ever, with no account. Solo: ₹499 a month, 200 emails. Team:
-$99 a month, 2,000 emails, five people. `lib/plans.ts` has all of it. The rule: charge
+Free: everything on the device, for ever, with no account. Solo: ₹99 a month, 200 emails. Team:
+₹499 a month, 2,000 emails, five people. `lib/plans.ts` has all of it. The rule: charge
 for what costs something to run, and never put a lock on something that runs on the
 customer's own device.
 

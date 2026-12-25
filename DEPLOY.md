@@ -93,10 +93,15 @@ for trying it out. Do not announce sign-in before paying works unless that is wh
 
 ## 4. Paddle
 
+**Settle the provider first.** Paddle's published fee is 5% plus 50 US cents a payment, which is about
+half of ₹99. It has separate terms for small prices, so ask. An Indian provider such as Razorpay takes a
+few rupees instead, but then the tax on each sale is yours to handle. Another provider is one file,
+`api/src/billing.ts`, and the payment window on the site.
+
 Start in the sandbox. `PADDLE_ENVIRONMENT` in `api/wrangler.jsonc` is `sandbox` until you change it
 to `production`.
 
-1. Two products with monthly prices: Solo ₹499 and Team $99. **They must match `lib/plans.ts`**,
+1. Two products with monthly prices: Solo ₹99 and Team ₹499. **They must match `lib/plans.ts`**,
    which is what the site shows. Put their price ids in the two secrets.
 2. A notification destination: `<API address>/v1/billing/events`, with every `subscription.*`
    event. Its secret is `PADDLE_WEBHOOK_SECRET`.

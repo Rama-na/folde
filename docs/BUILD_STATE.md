@@ -36,8 +36,7 @@ Word, offline, installing, sharing in, a page for each form.
 against stand-ins for Google, Paddle and Resend. Not built: Resend as a way to send documents, which the brief
 calls optional and last.
 
-**Redesign.** Every screen. DESIGN.md is new. Two rounds of outside critique, from phone screenshots, acted on. One
-point was left for the owner: Solo is priced in rupees and Team in dollars, and side by side that reads as a mistake.
+**Redesign.** Every screen. DESIGN.md is new. Two rounds of outside critique, from phone screenshots, acted on.
 
 ## Decisions
 
@@ -61,7 +60,7 @@ point was left for the owner: Solo is priced in rupees and Team in dollars, and 
 | 7 MB for each email sent through Gmail | The ordinary address accepts more, but the ceiling has not been measured with a real account |
 | Email allowance is fair use, not a lock | Sending runs on the person's device. Links are enforced by the server |
 | Free accounts get Solo's allowance while billing is off | So the owner can use sending before selling it. **Do not announce sign-in before plans are on** |
-| Prices: ₹499 and $99 a month | From ARCHITECTURE.md and the owner's one known customer. Change `lib/plans.ts` and Paddle together |
+| Prices: Solo ₹99, Team ₹499 a month | The owner confirmed that their known customer pays 99 rupees, not dollars. ₹499 for five people is my proposal. Change `lib/plans.ts` and Paddle together |
 | Sign-in codes: 12 a minute for each network address | Phone networks put many people behind one. A code allows five guesses |
 | A file made to fit a form is called `name-under-200KB.pdf` | The refused one is in the same folder, and picking it again is a second rejection. A file that already fitted keeps its name, as does one whose name the form sets, and so do email attachments |
 | Writing is kept whole, with white round it | Trimming a signature to a form's shape cut its ends off |
@@ -78,7 +77,7 @@ In order. DEPLOY.md has the steps.
 4. A domain, after a trade mark check.
 5. A Google client, then verification for `gmail.send`. The slowest step.
 6. D1, R2 and the API's secrets. A Resend key for sign-in codes.
-7. A Paddle account, approved, with two prices and a webhook.
+7. A payment provider. At ₹99 Paddle's fixed fee takes about half, so decide that first (DEPLOY.md). Then a Paddle account, approved, with two prices and a webhook.
 8. One real email sent through Gmail, and one real purchase in Paddle's sandbox.
 
 ## Environment notes

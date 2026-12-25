@@ -79,10 +79,10 @@ const sending: Journey = async (setting, t) => {
   const count = Number(/Send all (\d+)/.exec((await app.button(/^Send all/).textContent()) ?? "")?.[1]);
   t.check("three emails are ready", count === 3, String(count));
   await app.press(/^Send all/);
-  t.check("sending needs an account, and saving does not", await app.sees(/needs an account and a paid plan, from ₹499 a month. Saving and sharing the files yourself is free/));
+  t.check("sending needs an account, and saving does not", await app.sees(/needs an account and a paid plan, from ₹99 a month. Saving and sharing the files yourself is free/));
   await app.sound("signing in");
   await signIn(app, setting, "asha@example.com");
-  t.check("then a plan, with what it costs", (await app.sees(/part of a paid plan/)) && (await app.sees("₹499")));
+  t.check("then a plan, with what it costs", (await app.sees(/part of a paid plan/)) && (await app.sees("₹99")));
   await app.sound("the plans");
 
   const [tab] = await Promise.all([app.page.waitForEvent("popup"), app.press("Get Solo")]);

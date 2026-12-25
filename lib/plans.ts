@@ -25,8 +25,8 @@ export interface Plan {
 
 export const PLANS: Record<PlanId, Plan> = {
   free: { id: "free", name: "Free", price: null, emails: 0, people: 1, links: null },
-  solo: { id: "solo", name: "Solo", price: { amount: 499, currency: "INR" }, emails: 200, people: 1, links: { live: 10, bytes: 90 * MB, days: 7 } },
-  team: { id: "team", name: "Team", price: { amount: 99, currency: "USD" }, emails: 2_000, people: 5, links: { live: 50, bytes: 90 * MB, days: 30 } },
+  solo: { id: "solo", name: "Solo", price: { amount: 99, currency: "INR" }, emails: 200, people: 1, links: { live: 10, bytes: 90 * MB, days: 7 } },
+  team: { id: "team", name: "Team", price: { amount: 499, currency: "INR" }, emails: 2_000, people: 5, links: { live: 50, bytes: 90 * MB, days: 30 } },
 };
 
 export const PAID: readonly Plan[] = [PLANS.solo, PLANS.team];
