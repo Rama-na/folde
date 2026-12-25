@@ -222,14 +222,12 @@ function FormFile({ item }: { item: Finished }) {
         <div className="enter pt-3 pl-[68px]">
           <Receipt checks={outcome.checks} />
           <Notes item={item} />
-          <div className="flex flex-wrap items-center gap-x-5">
-            {original && outcome.rung !== "passthrough" && (
-              <button type="button" className="link min-h-[44px]" onClick={() => setComparing(true)}>
-                Compare with the original
-              </button>
-            )}
-            <Name item={item} />
-          </div>
+          <Name item={item} />
+          {original && outcome.rung !== "passthrough" && (
+            <button type="button" className="link min-h-[44px]" onClick={() => setComparing(true)}>
+              Compare with the original
+            </button>
+          )}
         </div>
       )}
       {comparing && original && <Compare before={original} after={outcome.file} name={doc?.name ?? outcome.name} onClose={() => setComparing(false)} />}

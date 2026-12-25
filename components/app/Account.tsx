@@ -50,8 +50,11 @@ export function Account() {
 
 function Inside({ me, billing, links }: { me: Me; billing: boolean; links: boolean }) {
   return (
-    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
-      <div className="grid min-w-0 content-start gap-12">
+    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr] lg:gap-x-16">
+      <div className="min-w-0 lg:col-start-2">
+        <Usage me={me} billing={billing} />
+      </div>
+      <div className="grid min-w-0 content-start gap-12 lg:col-start-1 lg:row-span-2 lg:row-start-1">
         <Log />
         {links && me.allowance.links && <Links />}
         {me.role === "owner" && me.team && planById(me.plan).people > 1 && <Team me={me} />}
@@ -62,8 +65,7 @@ function Inside({ me, billing, links }: { me: Me; billing: boolean; links: boole
           </section>
         )}
       </div>
-      <div className="order-first grid min-w-0 content-start gap-10 lg:order-none">
-        <Usage me={me} billing={billing} />
+      <div className="min-w-0 lg:col-start-2">
         <Yours me={me} />
       </div>
     </div>
@@ -105,7 +107,7 @@ function Usage({ me, billing }: { me: Me; billing: boolean }) {
             {me.used.toLocaleString("en-IN")}
             <span className="figure-unit">of {emails.toLocaleString("en-IN")}</span>
           </p>
-          <div className="mt-4 h-3 bg-tape" role="img" aria-label={`${me.used} of ${emails} emails used`}>
+          <div className="mt-4 h-3 bg-sunk" role="img" aria-label={`${me.used} of ${emails} emails used`}>
             <div className="h-full bg-ink" style={{ width: `${Math.min(100, (me.used / emails) * 100)}%` }} />
           </div>
           <p className="mt-3 text-soft">emails sent this month{me.role !== "none" ? ` on the ${planById(me.plan).name} plan` : ""}</p>

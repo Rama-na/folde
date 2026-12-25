@@ -114,7 +114,9 @@ export function useGate(needs: "emails" | "links"): React.ReactNode {
     <section aria-label="What this needs" className="grid gap-6">
       <p className="max-w-prose">
         {account.state === "out"
-          ? `${what} needs an account. Saving and sharing the files yourself does not.`
+          ? account.offered.billing
+            ? `${what} needs an account and a paid plan, from ${priceText(PAID[0])} a month. Saving and sharing the files yourself is free.`
+            : `${what} needs an account. Saving and sharing the files yourself does not.`
           : `${what} is part of a paid plan. Saving and sharing the files yourself is free.`}
       </p>
       {account.state === "out" ? <SignIn offered={account.offered} /> : null}

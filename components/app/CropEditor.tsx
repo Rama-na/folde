@@ -68,7 +68,9 @@ export function CropEditor({
     })();
     return () => {
       stop.abort();
-      if (url) URL.revokeObjectURL(url);
+      // Not at once: the picture may still be loading from it.
+      const old = url;
+      if (old) setTimeout(() => URL.revokeObjectURL(old), 2_000);
     };
   }, [file, title]);
 

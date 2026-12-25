@@ -295,7 +295,7 @@ function Progress() {
             </p>
             {sending && <p className="mt-1 text-soft">Keep this open until it is done.</p>}
             {!sending && sent > 0 && left.length > 0 && (
-              <p className="mt-1 text-soft">Sending again sends only what has not gone. Nobody gets the same email twice.</p>
+              <p className="mt-1 text-soft">Sending again sends only what has not gone.</p>
             )}
             {!sending && account.state !== "none" && noted === false && (
               <p className="mt-1 text-soft">Your account could not be reached, so this is not in your sent log.</p>

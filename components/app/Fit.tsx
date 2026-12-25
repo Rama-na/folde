@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CaretRight, Crop as CropIcon, LockSimple, Plus, X } from "@phosphor-icons/react";
 import { formatBytes } from "@/lib/bytes";
 import { isImage } from "@/lib/file-type";
@@ -243,7 +243,12 @@ function Locked({ docs }: { docs: readonly Doc[] }) {
 export function OtherJobs({ docs, heading = "Or do something else with them" }: { docs: readonly Doc[]; heading?: string }) {
   const { facts } = useWorkspace();
   const { open } = useStarter();
-  const offers = offeredTools(docs.flatMap((doc) => facts.get(doc.id) ?? [])).filter(({ id }) => id !== "fit" && id !== "unlock");
+  // Until every file has been looked at, the last answer stays. Half an answer would offer
+  // something and take it away again.
+  const known = docs.flatMap((doc) => facts.get(doc.id) ?? []);
+  const last = useRef<ReturnType<typeof offeredTools>>([]);
+  if (known.length === docs.length) last.current = offeredTools(known).filter(({ id }) => id !== "fit" && id !== "unlock");
+  const offers = last.current;
   if (offers.length === 0) return null;
   return (
     <section aria-label={heading} className="mt-10">
