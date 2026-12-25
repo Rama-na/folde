@@ -1,31 +1,33 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { BRAND } from "@/lib/brand";
 import "./globals.css";
 
 /*
- * Geist and Geist Mono, self-hosted and subset to latin by next/font.
+ * Geist and Geist Mono, from files in this repository (SIL Open Font Licence, see
+ * app/fonts/OFL.txt), cut down to the characters this site uses: 48 KB for both.
  *
- * DESIGN.md used to forbid webfonts outright, on the grounds that a 200 KB font to
- * render a page about saving 200 KB is absurd. That reasoning still holds, so the
- * font is bought rather than assumed: latin subset only, and `adjustFontFallback`
- * metric-matches the system stack so a slow swap costs no layout shift. On a
- * Save-Data connection the fallback is simply what renders, and the page is fine.
+ * They used to come from Google at build time, which meant a build failed whenever
+ * Google could not be reached. `adjustFontFallback` metric-matches the system stack,
+ * so a slow swap costs no layout shift.
  *
- * Geist Mono earns its place separately. Every file size in the product is set in
- * it, and drawn tabular figures hold a column of recomputing numbers still.
+ * Geist Mono earns its place separately. Every file size in the product is set in it,
+ * and drawn tabular figures hold a column of recomputing numbers still.
  */
-const sans = Geist({
-  subsets: ["latin"],
+const sans = localFont({
+  src: "./fonts/Geist-latin.woff2",
+  weight: "100 900",
   variable: "--font-geist-sans",
   display: "swap",
-  adjustFontFallback: true,
+  adjustFontFallback: "Arial",
 });
 
-const mono = Geist_Mono({
-  subsets: ["latin"],
+const mono = localFont({
+  src: "./fonts/GeistMono-latin.woff2",
+  weight: "100 900",
   variable: "--font-geist-mono",
   display: "swap",
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {

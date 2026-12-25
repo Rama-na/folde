@@ -1,5 +1,4 @@
 /// <reference lib="webworker" />
-import { Cancelled } from "@/modules/shrink/types";
 import { renderPdfPages } from "@/modules/shrink/rasterize-browser";
 import {
   extractPages,
@@ -10,6 +9,7 @@ import {
   rebuildPdf,
   unlockPdf,
 } from "@/modules/tools";
+import { transferable } from "./transfer";
 import type {
   ToolFile,
   ToolOp,
@@ -29,115 +29,99 @@ import type {
  */
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
-const running = new Map<string, AbortController>();
 
 scope.addEventListener("message", (event: MessageEvent<ToolRequest>) => {
-  const request = event.data;
-  if (request.type === "cancel") {
-    running.get(request.jobId)?.abort();
-    running.delete(request.jobId);
-    return;
-  }
-  void run(request.jobId, request.op);
+  void run(event.data);
 });
 
-async function run(jobId: string, op: ToolOp): Promise<void> {
-  const controller = new AbortController();
-  running.set(jobId, controller);
-
+async function run(op: ToolOp): Promise<void> {
   try {
     switch (op.kind) {
       case "merge": {
         post({
           type: "progress",
-          jobId,
           done: 0,
           total: op.files.length,
           current: "Reading the documents",
         });
-        const result = await mergePdfs(op.files.map(toInput));
-        if (!result.ok) return fail(jobId, result.reason);
-        emit(jobId, "Merged.pdf", result.bytes);
-        return finish(jobId, result.skipped);
+        const result = await mergePdfs(await readAll(op.files));
+        if (!result.ok) return fail(result.reason);
+        emit("Merged.pdf", result.bytes, result.notes);
+        return finish(result.skipped);
       }
 
       case "rebuild": {
-        const result = await rebuildPdf(bytes(op.file), op.plan);
-        if (!result.ok) return fail(jobId, result.reason);
-        emit(jobId, suffixed(op.file.name, "rearranged"), result.bytes);
-        return finish(jobId);
+        const result = await rebuildPdf(await read(op.file), op.plan);
+        if (!result.ok) return fail(result.reason);
+        emit(suffixed(op.file.name, "rearranged"), result.bytes, result.notes);
+        return finish();
       }
 
       case "extract": {
-        const result = await extractPages(bytes(op.file), op.ranges);
-        if (!result.ok) return fail(jobId, result.reason);
-        emit(jobId, suffixed(op.file.name, `pages ${op.ranges}`), result.bytes);
-        return finish(jobId);
+        const result = await extractPages(await read(op.file), op.ranges);
+        if (!result.ok) return fail(result.reason);
+        emit(suffixed(op.file.name, `pages ${op.ranges}`), result.bytes, result.notes);
+        return finish();
       }
 
       case "images-to-pdf": {
-        const result = await imagesToPdf(op.files.map(toInput), op.fit);
-        if (!result.ok) return fail(jobId, result.reason);
-        emit(jobId, "Photos.pdf", result.bytes);
-        return finish(jobId, result.skipped);
+        const result = await imagesToPdf(await readAll(op.files), op.fit);
+        if (!result.ok) return fail(result.reason);
+        emit("Photos.pdf", result.bytes);
+        return finish(result.skipped);
       }
 
       case "pdf-to-images": {
         const result = await pdfToImages(
-          bytes(op.file),
+          await read(op.file),
           renderPdfPages,
           {
             baseName: op.file.name,
             onStart: (page, of) =>
               post({
                 type: "progress",
-                jobId,
-                done: page - 1,
+                      done: page - 1,
                 total: of,
                 current: `Drawing page ${page} of ${of}`,
               }),
-            onImage: (image) => emit(jobId, image.name, image.bytes),
+            onImage: (image) => emit(image.name, image.bytes),
           },
-          controller.signal,
         );
-        if (!result.ok) return fail(jobId, result.reason);
-        return finish(jobId);
+        if (!result.ok) return fail(result.reason);
+        return finish();
       }
 
       case "protect": {
         const skipped: { name: string; reason: string }[] = [];
         let made = 0;
         for (const [index, file] of op.files.entries()) {
-          throwIfCancelled(controller.signal);
           post({
             type: "progress",
-            jobId,
-            done: index,
+              done: index,
             total: op.files.length,
             current: file.name,
           });
-          const result = await protectPdf(bytes(file), op.password);
+          const result = await protectPdf(await read(file), op.password);
           if (!result.ok) {
             skipped.push({ name: file.name, reason: result.reason });
             continue;
           }
-          emit(jobId, suffixed(file.name, "locked"), result.bytes);
+          emit(suffixed(file.name, "locked"), result.bytes);
           made += 1;
         }
         if (made === 0) {
           return fail(
-            jobId,
-            skipped[0]?.reason ?? "None of these could be locked.",
+              skipped[0]?.reason ?? "None of these could be locked.",
           );
         }
-        return finish(jobId, skipped);
+        return finish(skipped);
       }
 
       case "unlock": {
-        const result = await unlockPdf(bytes(op.file), op.password);
-        if (!result.ok) return fail(jobId, result.reason);
-        emit(jobId, suffixed(op.file.name, "unlocked"), result.bytes);
-        return finish(jobId);
+        const result = await unlockPdf(await read(op.file), op.password);
+        if (!result.ok) return fail(result.reason);
+        emit(suffixed(op.file.name, "unlocked"), result.bytes);
+        return finish();
       }
 
       case "thumbnails": {
@@ -145,44 +129,38 @@ async function run(jobId: string, op: ToolOp): Promise<void> {
         // while dragging them around, and a legible thumbnail at 36 DPI is a
         // hundredth of the memory of a legible page.
         await renderPdfPages(
-          bytes(op.file),
+          await read(op.file),
           { dpi: 36, quality: 0.6 },
           (rendered) => {
             post(
               {
                 type: "thumbnail",
-                jobId,
-                page: rendered.page,
+                      page: rendered.page,
                 of: rendered.of,
                 bytes: transferable(rendered.bytes),
               },
               true,
             );
           },
-          controller.signal,
         );
-        return finish(jobId);
+        return finish();
       }
     }
   } catch (err) {
-    if (err instanceof Cancelled) return;
     fail(
-      jobId,
-      err instanceof Error && err.message
+        err instanceof Error && err.message
         ? err.message
         : "Something went wrong running this.",
     );
-  } finally {
-    running.delete(jobId);
   }
 }
 
-function toInput(file: ToolFile) {
-  return { name: file.name, bytes: bytes(file) };
+async function read({ file }: ToolFile): Promise<Uint8Array> {
+  return new Uint8Array(await file.arrayBuffer());
 }
 
-function bytes(file: ToolFile): Uint8Array {
-  return new Uint8Array(file.bytes);
+async function readAll(files: readonly ToolFile[]) {
+  return Promise.all(files.map(async (f) => ({ name: f.name, bytes: await read(f) })));
 }
 
 /**
@@ -197,27 +175,25 @@ function suffixed(name: string, what: string): string {
   return `${stem} (${what}).pdf`;
 }
 
-function emit(jobId: string, name: string, output: Uint8Array): void {
+function emit(name: string, output: Uint8Array, notes?: string[]): void {
   const buffer = transferable(output);
   post(
-    { type: "output", jobId, output: { name, bytes: buffer, size: buffer.byteLength } },
+    { type: "output", output: { name, bytes: buffer, size: buffer.byteLength, notes } },
     true,
   );
 }
 
 function finish(
-  jobId: string,
   skipped?: { name: string; reason: string }[],
 ): void {
   post({
     type: "done",
-    jobId,
     ...(skipped && skipped.length > 0 ? { skipped } : {}),
   });
 }
 
-function fail(jobId: string, message: string): void {
-  post({ type: "error", jobId, message });
+function fail(message: string): void {
+  post({ type: "error", message });
 }
 
 function post(message: ToolResponse, transfer = false): void {
@@ -236,21 +212,4 @@ function post(message: ToolResponse, transfer = false): void {
   scope.postMessage(message, buffer ? [buffer] : []);
 }
 
-function transferable(source: Uint8Array): ArrayBuffer {
-  // A view may cover only part of a larger buffer; transferring the underlying one
-  // would hand over the wrong bytes.
-  if (
-    source.byteOffset === 0 &&
-    source.byteLength === source.buffer.byteLength &&
-    source.buffer instanceof ArrayBuffer
-  ) {
-    return source.buffer;
-  }
-  const copy = new ArrayBuffer(source.byteLength);
-  new Uint8Array(copy).set(source);
-  return copy;
-}
 
-function throwIfCancelled(signal: AbortSignal): void {
-  if (signal.aborted) throw new Cancelled();
-}

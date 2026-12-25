@@ -12,10 +12,10 @@
  *
  * Run `npm run build:static` first.
  */
-import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser";
+import { serveStatic } from "./serve-static";
 
 const PORT = 3321;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
@@ -77,23 +77,10 @@ async function main(): Promise<void> {
     missing.join(", "),
   );
 
-  const server = spawn("npx", ["--yes", "serve", "out", "-l", String(PORT)], {
-    stdio: "ignore",
-  });
+  const server = await serveStatic(PORT);
 
   try {
-    for (let i = 0; i < 150; i++) {
-      try {
-        if ((await fetch(ORIGIN)).ok) break;
-      } catch {
-        // not up yet
-      }
-      await new Promise((r) => setTimeout(r, 400));
-    }
-
-    const browser = await chromium.launch({
-      executablePath: "/opt/pw-browsers/chromium",
-    });
+    const browser = await launchBrowser();
     const page = await browser.newPage();
     page.on("pageerror", (err) => {
       failures += 1;
@@ -131,7 +118,7 @@ async function main(): Promise<void> {
     console.log("\nstatic: rasterizing, via pdf.js and its nested worker");
     await page.goto(ORIGIN);
     await page.setInputFiles('input[type="file"]', [
-      join(FIXTURES, "flate-image.pdf"),
+      join(FIXTURES, "inverted-image.pdf"),
     ]);
     await page.getByRole("tab", { name: "Uploading to a portal" }).click();
     await page.getByRole("button", { name: /^200 KB/ }).click();
@@ -192,7 +179,7 @@ async function main(): Promise<void> {
     await context.close();
     await browser.close();
   } finally {
-    server.kill();
+    server.close();
   }
 
   console.log(

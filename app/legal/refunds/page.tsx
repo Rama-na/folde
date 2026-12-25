@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CompanyDetail } from "@/components/CompanyDetail";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
@@ -18,11 +19,6 @@ export default function Refunds() {
         Refunds and cancellation
       </h1>
       <p className="text-ink-soft">Last updated 2 October 2026.</p>
-
-      <p className="rounded-[12px] border border-wont/40 bg-wont/5 p-4 text-sm">
-        <strong>Before this goes live:</strong> confirm these windows against what
-        your payment provider actually enforces, and fill in the support address.
-      </p>
 
       <h2>Cancelling</h2>
       <p>
@@ -63,7 +59,7 @@ export default function Refunds() {
 
       <h2>How to ask</h2>
       <p>
-        Write to <em>[support address]</em> from the email address on the account,
+        Write to <CompanyDetail of="supportEmail" /> from the email address on the account,
         and say what happened. You do not need a reason for a first-week refund.
       </p>
 

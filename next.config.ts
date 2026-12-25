@@ -15,6 +15,8 @@ import type { NextConfig } from "next";
 const server = process.env.BUILD_TARGET === "server";
 
 const nextConfig: NextConfig = {
+  // Each target builds into its own folder, so making one never breaks the other.
+  distDir: server ? ".next-server" : ".next",
   output: server ? "standalone" : "export",
   eslint: { ignoreDuringBuilds: true },
   // A static host serves /path and /path/ as the same thing more predictably with

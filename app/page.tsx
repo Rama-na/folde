@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { CircleNotch } from "@phosphor-icons/react";
 import { BRAND } from "@/lib/brand";
@@ -11,14 +12,18 @@ import { ActionBar, FileSummary, StepRail, type Step } from "@/components/app/Sh
 import { Dropzone } from "@/components/Dropzone";
 import { Landing } from "@/components/landing/Landing";
 import { LockedNotice, ToolOffers } from "@/components/tools/ToolOffers";
-import { ToolPanel } from "@/components/tools/ToolPanel";
-import { analyse, type AnalysedFile, type ToolId } from "@/modules/tools";
+import type { ToolId } from "@/modules/tools/offer";
+import { useAnalysis } from "@/lib/use-analysis";
 import { FileList, type ListedFile } from "@/components/FileList";
-import { Results } from "@/components/Results";
 import { Roadmap } from "@/components/Roadmap";
 import { TargetPicker } from "@/components/TargetPicker";
 import { planDelivery } from "@/modules/pack/strategy";
 import { largestSendableFile, type PackItem } from "@/modules/pack";
+
+// Fetched when they are first needed. Neither is on screen when the page opens, and
+// most of what they weigh is only of use to somebody who already has a result.
+const Results = dynamic(() => import("@/components/Results").then((m) => m.Results));
+const ToolPanel = dynamic(() => import("@/components/tools/ToolPanel").then((m) => m.ToolPanel));
 
 interface Held extends ListedFile {
   file: File;
@@ -30,7 +35,7 @@ export default function Home() {
   const [tool, setTool] = useState<Exclude<ToolId, "fit"> | null>(null);
   /** Phone only: the file list is a summary until somebody asks for the list. */
   const [listOpen, setListOpen] = useState(false);
-  const [analysed, setAnalysed] = useState<AnalysedFile[]>([]);
+  const analysed = useAnalysis(files);
   const job = useShrinkJob();
 
   const total = useMemo(() => files.reduce((n, f) => n + f.size, 0), [files]);
@@ -47,51 +52,13 @@ export default function Home() {
     ]);
   }, []);
 
-  /*
-   * What each file actually is, read from its bytes as soon as it lands.
-   *
-   * This is what lets the page offer only the tools that apply — six PDFs can be
-   * merged, one page cannot be split — and it is deliberately cheap: a type sniff
-   * and, for a PDF, its page count. Nothing is rendered and nothing is decoded, so
-   * forty files arriving at once does not make the interface think.
-   */
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      // One at a time, and each one released before the next is read. Reading them
-      // all with Promise.all held every byte of every file in memory at once purely
-      // to count pages — forty-two files is forty-two megabytes of nothing, on the
-      // device least able to spare it, before the user has even chosen a limit.
-      const facts: AnalysedFile[] = [];
-      for (const f of files) {
-        if (cancelled) return;
-        facts.push(
-          await analyse({
-            id: f.id,
-            name: f.name,
-            bytes: new Uint8Array(await f.file.arrayBuffer()),
-          }),
-        );
-      }
-      if (!cancelled) setAnalysed(facts);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [files]);
-
   const chooseTool = useCallback((id: ToolId) => {
     if (id === "fit") return;
     setTool(id);
   }, []);
 
-  /** The bytes for one file, fetched when a tool actually needs them. */
   const readFile = useCallback(
-    async (id: string): Promise<ArrayBuffer> => {
-      const held = files.find((f) => f.id === id);
-      if (!held) throw new Error("That file is no longer here.");
-      return held.file.arrayBuffer();
-    },
+    (id: string): Blob => files.find((f) => f.id === id)?.file ?? new Blob(),
     [files],
   );
 
@@ -112,13 +79,7 @@ export default function Home() {
       // file is simply held to the limit, and one already under it is left alone.
       return {
         reason: `Each file will be brought under ${formatBytes(preset.bytes)}. Anything already smaller is left untouched.`,
-        targets: items.map(
-          (i) =>
-            [i.id, i.size <= preset.bytes ? null : preset.bytes] as [
-              string,
-              number | null,
-            ],
-        ),
+        targets: items.map((i): [string, number | null] => [i.id, preset.bytes]),
       };
     }
 
@@ -126,22 +87,16 @@ export default function Home() {
     return { reason: plan.reason, targets: [...plan.targets.entries()] };
   }, [files, preset]);
 
-  const start = useCallback(async () => {
-    if (!strategy) return;
-    const payload = await Promise.all(
-      files.map(async (f) => ({
-        id: f.id,
-        name: f.name,
-        bytes: await f.file.arrayBuffer(),
-      })),
-    );
-    job.run(
-      payload,
-      strategy.targets,
-      // Only a mail job may divide a document. A portal form asking for one
-      // document is not helped by being handed three.
-      preset?.mode === "mail" ? largestSendableFile(preset.bytes) : null,
-    );
+  const start = useCallback(() => {
+    if (!strategy || !preset) return;
+    job.run({
+      files,
+      targets: new Map(strategy.targets),
+      // Only a mail job may divide a document. A portal form asking for one document
+      // is not helped by being handed three.
+      splitBelow: preset.mode === "mail" ? largestSendableFile(preset.bytes) : null,
+      jpegOnly: preset.mode === "upload",
+    });
   }, [files, job, preset, strategy]);
 
   const startOver = useCallback(() => {
@@ -149,10 +104,12 @@ export default function Home() {
     setFiles([]);
     setPreset(null);
     setTool(null);
-    setAnalysed([]);
   }, [job]);
 
-  const finished = !job.running && job.outcomes.length > 0;
+  // Said by the job, never inferred. "Stopped, and there are some results" is not the
+  // same thing as finished, and the difference is somebody's missing documents.
+  const finished = job.phase === "done";
+  const interrupted = job.phase === "interrupted";
 
   /*
    * Which step a phone is on, read off what has happened rather than driven by a
@@ -299,9 +256,30 @@ export default function Home() {
                 </div>
               )}
 
-              {job.error && (
-                <p className="rounded-[12px] border border-wont/40 bg-wont/5 p-4 text-sm">
-                  {job.error}
+              {job.running && job.quiet && (
+                <div className="rounded-[12px] border border-edge bg-surface p-4 text-sm leading-relaxed">
+                  <p>Nothing has changed for a while. It may still finish.</p>
+                  <button
+                    type="button"
+                    onClick={job.retryRest}
+                    className="inline-flex min-h-[44px] items-center font-medium text-accent"
+                  >
+                    Restart the unfinished files
+                  </button>
+                </div>
+              )}
+
+              {interrupted && (
+                <Interrupted
+                  done={files.length - job.unfinished.length}
+                  unfinished={job.unfinished}
+                  onRetry={job.retryRest}
+                />
+              )}
+
+              {job.phase === "cancelled" && (
+                <p role="status" className="rounded-[12px] border border-edge bg-surface p-4 text-sm leading-relaxed">
+                  Stopped. Nothing was made, and your files are still loaded.
                 </p>
               )}
 
@@ -311,7 +289,7 @@ export default function Home() {
                 list is short because everything that does not apply to these
                 particular files has already been thrown away.
               */}
-              {tool === null && strategy && !job.running && (
+              {tool === null && strategy && !job.running && !interrupted && (
                 <ActionBar
                   label="Make it fit"
                   detail={strategy.reason}
@@ -397,6 +375,42 @@ export default function Home() {
         </nav>
       </footer>
     </div>
+  );
+}
+
+/** The worker died. What finished is safe, and what did not is named. */
+function Interrupted({
+  done,
+  unfinished,
+  onRetry,
+}: {
+  done: number;
+  unfinished: readonly string[];
+  onRetry: () => void;
+}) {
+  return (
+    <section role="alert" className="rounded-[12px] border border-wont/40 bg-wont/5 p-4 text-sm leading-relaxed">
+      <h2 className="font-semibold">
+        This stopped with {unfinished.length} file{unfinished.length === 1 ? "" : "s"} left to do
+      </h2>
+      <p className="mt-1 text-ink-soft">
+        Most often the device ran out of memory.{" "}
+        {done > 0 && `The ${done} already finished ${done === 1 ? "is" : "are"} kept. `}
+        Closing other tabs helps.
+      </p>
+      <ul className="mt-2 max-h-40 overflow-y-auto">
+        {unfinished.map((name, i) => (
+          <li key={`${name}-${i}`} className="truncate">{name}</li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-3 inline-flex min-h-[44px] items-center rounded-[12px] bg-accent px-5 font-medium text-accent-ink"
+      >
+        Try the rest again
+      </button>
+    </section>
   );
 }
 

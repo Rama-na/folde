@@ -14,7 +14,8 @@ import { cpSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { unzipSync } from "fflate";
-import { chromium, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
+import { launchBrowser } from "./browser";
 import { formatBytes } from "../lib/bytes";
 import { MEASURED, STORY } from "../lib/story";
 import { buildPile, pileExists } from "./make-pile";
@@ -152,14 +153,14 @@ async function run(page: Page): Promise<void> {
 
   // Force rung 3, and force it somewhere it can actually succeed.
   //
-  // flate-image.pdf holds one full-page Flate-encoded image. Rung 2 skips those on
-  // purpose — re-encoding one risks inverting the colours — so rasterizing is the
-  // only route to the target, and a single page comfortably reaches 200 KB. This
+  // inverted-image.pdf holds one full-page picture whose colours are stored back to
+  // front. Re-encoding it would hand back a negative, so rasterizing is the only
+  // route to the target, and a single page comfortably reaches 200 KB. This
   // is the scenario that exercises pdf.js end to end; a text document with an
   // unreachable target only ever proves the refusal path.
   console.log("\nbrowser: rasterizing, the last resort");
   await page.goto(ORIGIN);
-  await upload(page, ["flate-image.pdf"]);
+  await upload(page, ["inverted-image.pdf"]);
   await page.getByRole("tab", { name: "Uploading to a portal" }).click();
   await page.getByRole("button", { name: /^200 KB/ }).click();
   await page.getByRole("button", { name: "Make it fit" }).click();
@@ -181,7 +182,7 @@ async function run(page: Page): Promise<void> {
   const rasterDownload = page.waitForEvent("download", { timeout: 30_000 });
   await page.getByRole("button", { name: "Save" }).first().click();
   const rasterBytes = readFileSync(await (await rasterDownload).path());
-  console.log(`  2.9 MB Flate-image PDF rasterized to ${rasterBytes.length} bytes`);
+  console.log(`  2.9 MB inverted-image PDF rasterized to ${rasterBytes.length} bytes`);
   check(
     "the rasterized file is genuinely under 200 KB",
     rasterBytes.length <= 200_000,
@@ -309,12 +310,12 @@ async function run(page: Page): Promise<void> {
  * that gets deployed, and cannot silently pass against stale files.
  */
 function assembleStandalone(): void {
-  if (!existsSync(".next/standalone/server.js")) {
+  if (!existsSync(".next-server/standalone/server.js")) {
     throw new Error("no standalone build — run `npm run build` first");
   }
-  cpSync(".next/static", ".next/standalone/.next/static", { recursive: true });
+  cpSync(".next-server/static", ".next-server/standalone/.next-server/static", { recursive: true });
   if (existsSync("public")) {
-    cpSync("public", ".next/standalone/public", { recursive: true });
+    cpSync("public", ".next-server/standalone/public", { recursive: true });
   }
 }
 
@@ -1266,6 +1267,8 @@ async function runTools(browser: Browser): Promise<void> {
     // The offers wait on the files being read, so wait for them rather than racing
     // the analysis. The picker above does not wait on anything, which is the point.
     await page.getByText("Or do something else").waitFor({ timeout: 30_000 });
+    // One file is read at a time, and merging needs two.
+    await page.getByRole("button", { name: /Merge into one PDF/ }).waitFor({ timeout: 30_000 });
     check(
       "and merging is offered underneath, because two PDFs were dropped",
       (await page.getByRole("button", { name: /Merge into one PDF/ }).count()) > 0,
@@ -1365,6 +1368,7 @@ async function runTools(browser: Browser): Promise<void> {
     await page.goto(ORIGIN);
     await upload(page, ["text.pdf"]);
     await page.getByRole("button", { name: /Add a password/ }).click();
+    await page.getByLabel("Choose a password", { exact: true }).waitFor({ timeout: 30_000 });
     check(
       "the warning comes before the button, not after",
       (await page.getByText("nothing here remembers anything").count()) > 0,
@@ -1612,7 +1616,7 @@ async function runPhoneShell(browser: Browser): Promise<void> {
 async function main(): Promise<void> {
   assembleStandalone();
 
-  const server: ChildProcess = spawn("node", [".next/standalone/server.js"], {
+  const server: ChildProcess = spawn("node", [".next-server/standalone/server.js"], {
     env: { ...process.env, PORT: String(PORT), HOSTNAME: "127.0.0.1" },
     stdio: "ignore",
   });
@@ -1620,9 +1624,7 @@ async function main(): Promise<void> {
   let browser: Browser | null = null;
   try {
     await waitForServer();
-    browser = await chromium.launch({
-      executablePath: "/opt/pw-browsers/chromium",
-    });
+    browser = await launchBrowser();
     const page = await browser.newPage();
 
     page.on("pageerror", (err) => {

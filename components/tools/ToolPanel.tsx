@@ -5,7 +5,8 @@ import { ArrowLeft, CircleNotch, DownloadSimple, WarningCircle } from "@phosphor
 import { formatBytes } from "@/lib/bytes";
 import { useToolJob } from "@/lib/use-tool-job";
 import { downloadAll, downloadFile } from "@/modules/deliver";
-import type { AnalysedFile, PagePlan, ToolId } from "@/modules/tools";
+import type { AnalysedFile, ToolId } from "@/modules/tools/offer";
+import type { PagePlan } from "@/modules/tools/types";
 import type { ToolFile, ToolOp } from "@/workers/tools-protocol";
 import { Ordering, PageGrid, PasswordInput, RangeInput } from "./surfaces";
 
@@ -40,8 +41,8 @@ export function ToolPanel({
 }: {
   tool: Exclude<ToolId, "fit">;
   files: readonly AnalysedFile[];
-  /** Hands back the bytes for a file id. Held by the page, not by this. */
-  read: (id: string) => Promise<ArrayBuffer>;
+  /** The file behind an id. Held by the page, not by this. */
+  read: (id: string) => Blob;
   onBack: () => void;
 }) {
   const job = useToolJob();
@@ -71,63 +72,32 @@ export function ToolPanel({
   useEffect(() => {
     if (tool !== "organise" || !single) return;
     setPlan(Array.from({ length: pages }, (_, i) => ({ from: i + 1 })));
-    let cancelled = false;
-    void read(single.id).then((bytes) => {
-      if (cancelled) return;
-      job.run({ kind: "thumbnails", file: { name: single.name, bytes } }, [bytes]);
-    });
-    return () => {
-      cancelled = true;
-    };
+    job.run({ kind: "thumbnails", file: { name: single.name, file: read(single.id) } });
     // Run once per tool opening. `job` is stable enough for this and including it
     // would restart the render on every thumbnail that arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, single?.id, pages]);
 
-  const gather = useCallback(
-    async (ids: readonly string[]): Promise<{ files: ToolFile[]; transfer: ArrayBuffer[] }> => {
-      const out: ToolFile[] = [];
-      for (const id of ids) {
+  const start = useCallback(() => {
+    const gather = (ids: readonly string[]): ToolFile[] =>
+      ids.flatMap((id) => {
         const file = files.find((f) => f.id === id);
-        if (!file) continue;
-        out.push({ name: file.name, bytes: await read(id) });
-      }
-      return { files: out, transfer: out.map((f) => f.bytes) };
-    },
-    [files, read],
-  );
-
-  const start = useCallback(async () => {
-    const build = async (): Promise<{ op: ToolOp; transfer: ArrayBuffer[] } | null> => {
-      switch (tool) {
-        case "merge": {
-          const { files: got, transfer } = await gather(order);
-          return { op: { kind: "merge", files: got }, transfer };
-        }
-        case "from-images": {
-          const { files: got, transfer } = await gather(order);
-          return { op: { kind: "images-to-pdf", files: got, fit }, transfer };
-        }
-        case "protect": {
-          const { files: got, transfer } = await gather(subjects.map((f) => f.id));
-          return { op: { kind: "protect", files: got, password }, transfer };
-        }
-        default: {
-          if (!single) return null;
-          const bytes = await read(single.id);
-          const file = { name: single.name, bytes };
-          if (tool === "organise") return { op: { kind: "rebuild", file, plan }, transfer: [bytes] };
-          if (tool === "extract") return { op: { kind: "extract", file, ranges }, transfer: [bytes] };
-          if (tool === "to-images") return { op: { kind: "pdf-to-images", file }, transfer: [bytes] };
-          if (tool === "unlock") return { op: { kind: "unlock", file, password }, transfer: [bytes] };
-          return null;
-        }
-      }
+        return file ? [{ name: file.name, file: read(id) }] : [];
+      });
+    const build = (): ToolOp | null => {
+      if (tool === "merge") return { kind: "merge", files: gather(order) };
+      if (tool === "from-images") return { kind: "images-to-pdf", files: gather(order), fit };
+      if (tool === "protect") return { kind: "protect", files: gather(subjects.map((f) => f.id)), password };
+      const [file] = single ? gather([single.id]) : [];
+      if (!file) return null;
+      if (tool === "organise") return { kind: "rebuild", file, plan };
+      if (tool === "extract") return { kind: "extract", file, ranges };
+      if (tool === "to-images") return { kind: "pdf-to-images", file };
+      return { kind: "unlock", file, password };
     };
-
-    const built = await build();
-    if (built) job.run(built.op, built.transfer);
-  }, [fit, gather, job, order, password, plan, ranges, read, single, subjects, tool]);
+    const op = build();
+    if (op) job.run(op);
+  }, [files, fit, job, order, password, plan, ranges, read, single, subjects, tool]);
 
   const ready = readyToRun(tool, { plan, ranges, password, pages, subjects: subjects.length });
   const finished = !job.running && job.outputs.length > 0;
@@ -194,6 +164,20 @@ export function ToolPanel({
 
       {job.running && !showingThumbnails && (
         <Working progress={job.progress} onCancel={job.cancel} />
+      )}
+
+      {job.running && job.quiet && (
+        <p className="rounded-[12px] border border-edge bg-surface p-4 text-sm leading-relaxed">
+          Nothing has changed for a while. It may still finish, or you can cancel and try again.
+        </p>
+      )}
+
+      {finished && job.outputs.some((o) => o.notes) && (
+        <ul className="space-y-1 text-sm leading-relaxed text-ink-soft">
+          {[...new Set(job.outputs.flatMap((o) => o.notes ?? []))].map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
       )}
 
       {finished ? (

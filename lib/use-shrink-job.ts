@@ -1,145 +1,163 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  FileOutcome,
-  WorkerRequest,
-  WorkerResponse,
-} from "@/workers/protocol";
+import type { FileOutcome, WorkerRequest, WorkerResponse } from "@/workers/protocol";
+import { useLeaveWarning } from "./use-leave-warning";
+import { WorkerLink } from "./worker-link";
 
 /**
  * Drives the document worker from React.
  *
- * The worker is created lazily on first use and kept for the session — spinning one
- * up costs a module graph load, and a user who shrinks one batch usually shrinks
- * another. It is torn down on unmount so a closed tab does not leave work running.
+ * A job ends in one of four ways and they are not interchangeable. It used to be
+ * worked out from "not running, and there are some outcomes", which made a cancelled
+ * run of 42 files look like a finished run of 20.
  */
+export type ShrinkPhase =
+  | "idle"
+  | "running"
+  /** Every file has an outcome. The only phase that may be called done. */
+  | "done"
+  /** The person stopped it. Nothing is kept, and the files are still loaded. */
+  | "cancelled"
+  /** The worker died. What finished is kept, and the rest can be tried again. */
+  | "interrupted";
 
-export interface ShrinkProgress {
-  done: number;
-  total: number;
-  current: string;
+export interface ShrinkJobFile {
+  id: string;
+  name: string;
+  file: Blob;
+}
+
+export interface ShrinkJob {
+  files: readonly ShrinkJobFile[];
+  targets: ReadonlyMap<string, number | null>;
+  /** Largest a single attachment may be, for a mail job. Null for a portal. */
+  splitBelow: number | null;
+  jpegOnly: boolean;
 }
 
 export interface ShrinkJobState {
-  running: boolean;
-  progress: ShrinkProgress | null;
+  phase: ShrinkPhase;
+  progress: { done: number; total: number; current: string } | null;
   outcomes: FileOutcome[];
-  error: string | null;
+  /** Names of the files with no outcome, when the job was interrupted. */
+  unfinished: string[];
+  /** Nothing has been heard from the worker for a while. */
+  quiet: boolean;
 }
 
 const IDLE: ShrinkJobState = {
-  running: false,
+  phase: "idle",
   progress: null,
   outcomes: [],
-  error: null,
+  unfinished: [],
+  quiet: false,
 };
+
+/** Pieces of a divided document carry the id of the file they came from. */
+const sourceId = (outcome: FileOutcome): string => outcome.id.split("~")[0];
 
 export function useShrinkJob() {
   const [state, setState] = useState<ShrinkJobState>(IDLE);
-  const workerRef = useRef<Worker | null>(null);
-  const jobRef = useRef<string | null>(null);
+  const link = useRef<WorkerLink<WorkerRequest, WorkerResponse> | null>(null);
+  const job = useRef<ShrinkJob | null>(null);
+  const kept = useRef<FileOutcome[]>([]);
 
-  useEffect(() => {
-    return () => {
-      workerRef.current?.terminate();
-      workerRef.current = null;
-    };
-  }, []);
+  useEffect(() => () => link.current?.end(), []);
+  useLeaveWarning(state.phase === "running");
 
-  /**
-   * Warn before a refresh throws away a running job.
-   *
-   * Nothing is persisted, on purpose — browser storage on a shared or family device
-   * is the wrong place for someone's Aadhaar. The cost of that choice is that a
-   * mistimed reload during a forty-file run loses all of it, so the browser's own
-   * confirmation is the mitigation. It is only armed while work is actually in
-   * flight; a standing "are you sure" on an idle page trains people to click through.
-   */
-  useEffect(() => {
-    if (!state.running) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [state.running]);
-
-  const ensureWorker = useCallback((): Worker => {
-    workerRef.current ??= new Worker(
-      new URL("../workers/document.worker.ts", import.meta.url),
-      { type: "module" },
+  const launch = useCallback((files: readonly ShrinkJobFile[]) => {
+    const current = job.current;
+    if (!current) return;
+    link.current ??= new WorkerLink(
+      () => new Worker(new URL("../workers/document.worker.ts", import.meta.url), { type: "module" }),
     );
-    return workerRef.current;
+    const already = current.files.length - files.length;
+    const total = current.files.length;
+    setState({
+      ...IDLE,
+      phase: "running",
+      outcomes: kept.current,
+      progress: { done: already, total, current: "" },
+    });
+
+    // A document divided into pieces arrives as several outcomes. If the worker dies
+    // between them, the pieces that did arrive are not the document.
+    let latest: string | null = null;
+
+    link.current.start(
+      {
+        type: "shrink",
+        files: files.map((f) => ({ id: f.id, name: f.name, file: f.file })),
+        targets: files.map((f) => [f.id, current.targets.get(f.id) ?? null]),
+        splitBelow: current.splitBelow,
+        jpegOnly: current.jpegOnly,
+      },
+      {
+        message(message) {
+          switch (message.type) {
+            case "progress":
+              latest = null;
+              setState((s) => ({
+                ...s,
+                progress: { done: already + message.done, total, current: message.current },
+              }));
+              break;
+            case "file":
+              latest = message.outcome.split ? sourceId(message.outcome) : null;
+              kept.current = [...kept.current, message.outcome];
+              setState((s) => ({ ...s, outcomes: kept.current }));
+              break;
+            case "done":
+              link.current?.finish();
+              setState((s) => ({ ...s, phase: "done", quiet: false }));
+              break;
+          }
+        },
+        crashed() {
+          if (latest) kept.current = kept.current.filter((o) => sourceId(o) !== latest);
+          const have = new Set(kept.current.map(sourceId));
+          setState((s) => ({
+            ...s,
+            phase: "interrupted",
+            quiet: false,
+            outcomes: kept.current,
+            unfinished: current.files.filter((f) => !have.has(f.id)).map((f) => f.name),
+          }));
+        },
+        quiet: (quiet) => setState((s) => ({ ...s, quiet })),
+      },
+    );
   }, []);
 
   const run = useCallback(
-    (
-      files: Array<{ id: string; name: string; bytes: ArrayBuffer }>,
-      targets: Array<[string, number | null]>,
-      /** Largest a single attachment may be, for a mail job. Null for a portal. */
-      splitBelow: number | null = null,
-    ) => {
-      const worker = ensureWorker();
-      const jobId = crypto.randomUUID();
-      jobRef.current = jobId;
-
-      setState({
-        running: true,
-        progress: { done: 0, total: files.length, current: "" },
-        outcomes: [],
-        error: null,
-      });
-
-      const onMessage = (event: MessageEvent<WorkerResponse>) => {
-        const message = event.data;
-        // A late message from a cancelled or superseded job must not overwrite the
-        // state of the current one.
-        if (message.jobId !== jobRef.current) return;
-
-        switch (message.type) {
-          case "progress":
-            setState((s) => ({ ...s, progress: { ...message } }));
-            break;
-          case "file":
-            setState((s) => ({
-              ...s,
-              outcomes: [...s.outcomes, message.outcome],
-            }));
-            break;
-          case "done":
-            setState((s) => ({ ...s, running: false }));
-            worker.removeEventListener("message", onMessage);
-            break;
-          case "error":
-            setState((s) => ({ ...s, running: false, error: message.message }));
-            worker.removeEventListener("message", onMessage);
-            break;
-        }
-      };
-
-      worker.addEventListener("message", onMessage);
-      worker.postMessage(
-        { type: "shrink", jobId, files, targets, splitBelow } satisfies WorkerRequest,
-        files.map((f) => f.bytes),
-      );
+    (next: ShrinkJob) => {
+      job.current = next;
+      kept.current = [];
+      launch(next.files);
     },
-    [ensureWorker],
+    [launch],
   );
 
+  /** Carry on from where it stopped, in a fresh worker. */
+  const retryRest = useCallback(() => {
+    const have = new Set(kept.current.map(sourceId));
+    link.current?.end();
+    launch(job.current?.files.filter((f) => !have.has(f.id)) ?? []);
+  }, [launch]);
+
   const cancel = useCallback(() => {
-    const jobId = jobRef.current;
-    if (!jobId || !workerRef.current) return;
-    workerRef.current.postMessage({
-      type: "cancel",
-      jobId,
-    } satisfies WorkerRequest);
-    jobRef.current = null;
-    setState((s) => ({ ...s, running: false }));
+    link.current?.end();
+    kept.current = [];
+    setState({ ...IDLE, phase: "cancelled" });
   }, []);
 
   const reset = useCallback(() => {
-    jobRef.current = null;
+    link.current?.end();
+    job.current = null;
+    kept.current = [];
     setState(IDLE);
   }, []);
 
-  return { ...state, run, cancel, reset };
+  return { ...state, running: state.phase === "running", run, retryRest, cancel, reset };
 }

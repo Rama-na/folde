@@ -13,3 +13,5 @@ out
 # written next to the real ones because tsx resolves the project's imports from
 # there, and one of them reached a commit before this rule existed.
 scripts/_*.ts
+
+.next-server

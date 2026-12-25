@@ -1,31 +1,55 @@
 # Build state
 
-Working log for `docs/BRIEF.md`. Reread both after any context compaction.
+Working log for `docs/BRIEF.md` and `docs/BRIEF-REDESIGN.md`. Reread all three after any context compaction.
 
 Branch: `revamp/complete-product`, cut from `claude/practical-allen-7r7bss` at 75d29ff.
 **Never push to `claude/practical-allen-7r7bss` or `main`: Cloudflare Workers Builds deploys the former on push.**
 
+## How the two briefs fit together
+
+The redesign brief is newer and replaces the redesign section of the first. It also comes forward: the new
+design is built before more screens are added, so nothing is designed twice. Where they pull apart:
+
+- **Recent documents** are this visit's documents, held in memory. Nothing from a document goes into browser
+  storage. The device remembers the theme and the last limit, and nothing else.
+- **Finding a tool:** fitting a limit leads. A short grouped list sits one tap away, and picking a tool opens
+  the file picker straight away.
+- **PDF editing** means pages: reorder, rotate, remove, extract, merge. There is no text editor.
+
 ## Now
 
-Milestone 1.
+Milestone 2's engine, then the redesign (screens for milestones 2 and 3 are built once, in the new design).
 
 ## Done
 
-(nothing yet)
+**Milestone 1.** All twelve defects are fixed. Each has a test that was seen failing on the old code:
+`test:regressions` (engine, paperwork) and `test:recovery` (cancel, dead worker, page weight, CSP, 404).
+CI is in `.github/workflows/ci.yml`. Opening the page costs 194 KB of script, down from about 459 KB.
 
 ## Decisions
 
 | Decision | Why |
 |---|---|
+| Cancelling ends the worker instead of messaging it | A worker inside a large picture cannot hear a message until it has finished |
+| Cancel keeps nothing; a crash keeps what finished | Cancel means "forget it". After a crash the finished files are real and the rest are named |
+| `assemble` edits in place when every page is kept | Keeps forms, bookmarks, attachments and tags without having to copy them |
+| Making a signed PDF smaller retires its signature and says so | It is invalid either way. Leaving it makes readers show an alarm |
+| Photo details (place, time, make) are cut out of untouched photos | The pixels are copied byte for byte. This is the one exception to "hand back the original bytes" |
+| Pictures with unusual colour handling are left alone | Re-encoding them can hand back a negative. The page is drawn instead, with the warning |
+| CSP: `_headers` for the site, a per-page meta tag with hashes for scripts | A static export cannot send a nonce |
+| `lib/company.ts` empty stops a Cloudflare build | The brief asks for it. **The next deploy fails until the owner fills it in** |
+| Server build goes to `.next-server` | The two builds used to overwrite each other |
+| Browser tests drive the page through one helper file | A redesign changes the helper and not what is proved |
 
 ## Only the owner can supply
 
-(collected as they come up)
+- `lib/company.ts`: legal name, address, jurisdiction, support email.
 
 ## Environment notes
 
-- Shell network: npm, GitHub, Google APIs reachable. Exam portals, Paddle, Cloudflare are not (403 from the proxy).
-- `test:browser` needs `build:server`; `test:static` needs `build:static`. They overwrite each other's `.next`.
+- Shell network: npm, GitHub and Google APIs are reachable. Paddle and Cloudflare are not. The exam portals were
+  added to the owner's "Ram-aura" cloud environment with their approval, for reading the notices.
+- `test:browser` needs `build:server`. `test:static` and `test:recovery` need `build:static`.
 
 ## Portal rules, as read on 2026-12-25
 

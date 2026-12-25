@@ -10,13 +10,15 @@ import type { Rung } from "@/modules/shrink/types";
 export interface WorkerFile {
   id: string;
   name: string;
-  bytes: ArrayBuffer;
+  /**
+   * The file itself, not its bytes. Passing one costs nothing, so the worker can read
+   * them one at a time and forty scans never have to fit in memory together.
+   */
+  file: Blob;
 }
 
-export type WorkerRequest =
-  | {
+export type WorkerRequest = {
       type: "shrink";
-      jobId: string;
       files: WorkerFile[];
       /** Byte target per file id. A null target means leave that file alone. */
       targets: Array<[string, number | null]>;
@@ -27,8 +29,9 @@ export type WorkerRequest =
        * anything: a form asking for one document is not helped by three.
        */
       splitBelow?: number | null;
-    }
-  | { type: "cancel"; jobId: string };
+      /** A portal asks for JPEG, so a photo in any other format is converted. */
+      jpegOnly?: boolean;
+    };
 
 export interface FileOutcome {
   id: string;
@@ -41,6 +44,8 @@ export interface FileOutcome {
   ok: boolean;
   textPreserved: boolean;
   shortfall?: string;
+  /** Anything that changed and cannot be seen by looking at the file. */
+  notes?: string[];
   /**
    * Set when this outcome is one piece of a document that had to be divided to
    * travel at all. The user has to be told this happened — they are about to send
@@ -59,13 +64,11 @@ export interface FileOutcome {
 export type WorkerResponse =
   | {
       type: "progress";
-      jobId: string;
       /** Files finished so far, out of the total. */
       done: number;
       total: number;
       /** The file being worked on right now, for the status line. */
       current: string;
     }
-  | { type: "file"; jobId: string; outcome: FileOutcome }
-  | { type: "done"; jobId: string }
-  | { type: "error"; jobId: string; message: string };
+  | { type: "file"; outcome: FileOutcome }
+  | { type: "done" };

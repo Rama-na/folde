@@ -10,7 +10,9 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { formatBytes } from "@/lib/bytes";
-import { parseRanges, type AnalysedFile, type PagePlan, type Rotation } from "@/modules/tools";
+import type { AnalysedFile } from "@/modules/tools/offer";
+import { parseRanges } from "@/modules/tools/ranges";
+import type { PagePlan, Rotation } from "@/modules/tools/types";
 
 /**
  * The controls for each tool.

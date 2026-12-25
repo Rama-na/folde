@@ -11,8 +11,7 @@ import {
   StackSimple,
   type Icon,
 } from "@phosphor-icons/react";
-import type { AnalysedFile, Offer, ToolId } from "@/modules/tools";
-import { offeredTools } from "@/modules/tools";
+import { offeredTools, type AnalysedFile, type Offer, type ToolId } from "@/modules/tools/offer";
 
 const ICONS: Record<ToolId, Icon> = {
   fit: StackSimple,

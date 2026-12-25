@@ -10,7 +10,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+RUN npm run build:server
 
 # ---- run ----
 FROM node:22-alpine AS runner
@@ -22,8 +22,8 @@ ENV PORT=3000
 
 RUN addgroup -S nodejs && adduser -S nextjs -G nodejs
 
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/.next-server/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next-server/static ./.next-server/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 
 USER nextjs

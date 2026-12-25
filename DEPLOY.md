@@ -55,8 +55,10 @@ git push origin main
 Leave the output directory alone. `wrangler.jsonc` points at `out/`, and a value in
 the dashboard will fight it.
 
-There are no other environment variables. If you find yourself adding one, check
-why — nothing in the app reads any.
+There are no other environment variables for the free product.
+
+A build on Cloudflare stops while anything in `lib/company.ts` is empty, on purpose:
+the terms have to say who operates the site.
 
 **3. Retry the deployment.** The build takes two or three minutes, mostly `npm ci`.
 
@@ -71,11 +73,11 @@ Every push to `main` redeploys.
 
 ### The name in the config
 
-`wrangler.jsonc` says `"name": "readypdf"`, matching the Worker you created. It now
-also matches the product name, which is a coincidence rather than a link: this one
-is the deployment's identity and `lib/brand.ts` is the product's. Renaming one does
-not rename the other, and renaming the Worker without changing it here deploys a
-second Worker rather than updating the first.
+`wrangler.jsonc` says `"name": "folde"`, matching the Worker on Cloudflare, which is
+what serves folde.ramana-jp.workers.dev. It is not the product name. That lives in
+`lib/brand.ts`, and changing one does not change the other. Renaming the Worker on
+Cloudflare without changing it here deploys a second Worker rather than updating the
+first.
 
 ### If you would rather use Pages
 

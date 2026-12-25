@@ -11,7 +11,8 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PDFDocument, StandardFonts, rgb } from "@cantoo/pdf-lib";
+import { PDFDocument, StandardFonts, rgb, concatTransformationMatrix, drawObject, popGraphicsState, pushGraphicsState } from "@cantoo/pdf-lib";
+import { deflateSync } from "node:zlib";
 import sharp from "sharp";
 
 const OUT = join(process.cwd(), "tests", "fixtures");
@@ -136,6 +137,36 @@ async function flateImagePdf(seed: number): Promise<Uint8Array> {
 }
 
 /**
+ * The same page with its colours stored back to front, and a note saying so.
+ *
+ * Old print workflows do this. A re-encode would drop the note and hand back a
+ * photographic negative, so the picture must be left alone and the only way down is
+ * to draw the page. This is what keeps the last rung tested now that ordinary zipped
+ * pictures no longer need it.
+ */
+async function invertedImagePdf(seed: number): Promise<Uint8Array> {
+  const width = 1400;
+  const height = 1980;
+  const jpeg = await scanLikeJpeg(width, height, seed, 92);
+  const pixels = await sharp(jpeg).negate().raw().toBuffer();
+
+  const doc = await PDFDocument.create();
+  const image = doc.context.register(
+    doc.context.stream(deflateSync(pixels), {
+      Type: "XObject", Subtype: "Image", Width: width, Height: height,
+      ColorSpace: "DeviceRGB", BitsPerComponent: 8, Filter: "FlateDecode",
+      Decode: [1, 0, 1, 0, 1, 0],
+    }),
+  );
+  const page = doc.addPage([595, 842]);
+  const name = page.node.newXObject("Scan", image);
+  page.pushOperators(
+    pushGraphicsState(), concatTransformationMatrix(595, 0, 0, 842, 0, 0), drawObject(name), popGraphicsState(),
+  );
+  return doc.save({ useObjectStreams: true });
+}
+
+/**
  * A photograph, the way a phone camera produces one: smooth gradients, a subject
  * with edges, and sensor grain. Flat colour would compress to nothing and prove
  * the image ladder works when it does not.
@@ -233,8 +264,11 @@ async function main(): Promise<void> {
   // A heavier multi-page scan, for the email-batching path.
   write("scan-heavy.pdf", await scanPdf(8, 2480, 55));
 
-  // Flate-encoded image: rung 2 must skip it rather than corrupt it.
+  // A picture stored as zipped pixels, the way Word does it. Shrunk with its text kept.
   write("flate-image.pdf", await flateImagePdf(66));
+
+  // Zipped pixels with inverted colours: must be left alone, so the page is drawn.
+  write("inverted-image.pdf", await invertedImagePdf(66));
 
   // A phone photo of a document, the commonest thing anyone uploads to a portal.
   // 12 megapixel-ish, the way a mid-range Android camera writes it.

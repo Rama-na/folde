@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CompanyDetail } from "@/components/CompanyDetail";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
@@ -12,17 +13,10 @@ export default function Terms() {
       <h1 className="text-3xl font-semibold tracking-tight">Terms of use</h1>
       <p className="text-ink-soft">Last updated 2 October 2026.</p>
 
-      <p className="rounded-[12px] border border-wont/40 bg-wont/5 p-4 text-sm">
-        <strong>Before this goes live:</strong> the operating entity, its address and
-        the governing jurisdiction are not filled in below, and a lawyer in that
-        jurisdiction should read this. It is written to be honest and specific rather
-        than to be sufficient.
-      </p>
-
       <h2>Who we are</h2>
       <p>
-        {BRAND.name} is operated by <em>[entity name]</em>, <em>[registered
-        address]</em>. Contact: <em>[support address]</em>.
+        {BRAND.name} is operated by <CompanyDetail of="legalName" />,{" "}
+        <CompanyDetail of="address" />. Contact: <CompanyDetail of="supportEmail" />.
       </p>
 
       <h2>What you are agreeing to</h2>
@@ -127,7 +121,7 @@ export default function Terms() {
 
       <h2>Law</h2>
       <p>
-        These terms are governed by the laws of <em>[jurisdiction]</em>, and its
+        These terms are governed by the laws of <CompanyDetail of="jurisdiction" />, and its
         courts have exclusive jurisdiction.
       </p>
     </>

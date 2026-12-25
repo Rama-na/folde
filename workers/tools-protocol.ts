@@ -1,4 +1,5 @@
-import type { PagePlan, PageFit } from "@/modules/tools";
+import type { PageFit } from "@/modules/images/page";
+import type { PagePlan } from "@/modules/tools/types";
 
 /**
  * The contract between the page and the tools worker.
@@ -12,7 +13,8 @@ import type { PagePlan, PageFit } from "@/modules/tools";
 
 export interface ToolFile {
   name: string;
-  bytes: ArrayBuffer;
+  /** The file itself, read by the worker only when it is needed. */
+  file: Blob;
 }
 
 export type ToolOp =
@@ -26,32 +28,30 @@ export type ToolOp =
   /** Small renders of every page, for the organise grid to show real pages. */
   | { kind: "thumbnails"; file: ToolFile };
 
-export type ToolRequest =
-  | { type: "run"; jobId: string; op: ToolOp }
-  | { type: "cancel"; jobId: string };
+export type ToolRequest = ToolOp;
 
 export interface ToolOutput {
   name: string;
   bytes: ArrayBuffer;
   /** Measured length of `bytes`. Never an estimate. */
   size: number;
+  /** What happened to anything that is not visible on the page. */
+  notes?: string[];
 }
 
 export type ToolResponse =
   | {
       type: "progress";
-      jobId: string;
       done: number;
       total: number;
       current: string;
     }
   /** Streamed rather than collected: a long document is hundreds of megabytes. */
-  | { type: "output"; jobId: string; output: ToolOutput }
-  | { type: "thumbnail"; jobId: string; page: number; of: number; bytes: ArrayBuffer }
+  | { type: "output"; output: ToolOutput }
+  | { type: "thumbnail"; page: number; of: number; bytes: ArrayBuffer }
   | {
       type: "done";
-      jobId: string;
       /** Files that could not be used, named. Never silently dropped. */
       skipped?: { name: string; reason: string }[];
     }
-  | { type: "error"; jobId: string; message: string };
+  | { type: "error"; message: string };
