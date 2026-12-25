@@ -49,7 +49,7 @@ calls optional and last.
 | Photo details (place, time, make) are cut out of untouched photos | The pixels are copied byte for byte. This is the one exception to "hand back the original bytes" |
 | Pictures with unusual colour handling are left alone | Re-encoding them can hand back a negative. The page is drawn instead, with the warning |
 | CSP: `_headers` for the site, a per-page meta tag with hashes for scripts | A static export cannot send a nonce |
-| `lib/company.ts` empty stops a Cloudflare build | The brief asks for it. **The next deploy fails until the owner fills it in** |
+| `lib/company.ts` empty stops a Cloudflare build | The brief asks for it. Filled in by the owner on 25 December |
 | Server build goes to `.next-server` | The two builds used to overwrite each other |
 | Browser tests drive the page through one helper file | A redesign changes the helper and not what is proved |
 | No HEIC decoder | Every browser one is libheif and libde265, which are LGPL. Safari opens HEIC by itself. Elsewhere the screen says which phone setting avoids it |
@@ -74,7 +74,7 @@ calls optional and last.
 
 In order. DEPLOY.md has the steps.
 
-1. `lib/company.ts`: legal name, address, jurisdiction, support email. Nothing deploys without it.
+1. Read the legal pages, now that they name BLANCHIC. The address has no door number, street or PIN code; Razorpay may ask for the full one.
 2. The SSC and RRB notices opened once, against the table below. They could only be read as quoted by a search engine.
 3. A legal read of `app/legal/`.
 4. A domain, after a trade mark check.

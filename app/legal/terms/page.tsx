@@ -81,7 +81,7 @@ export default function Terms() {
 
       <h2>Law</h2>
       <p>
-        These terms follow the laws of <CompanyDetail of="jurisdiction" />, and its courts decide any dispute.
+        These terms follow the laws of <CompanyDetail of="jurisdiction" />, and the courts at <CompanyDetail of="courts" /> decide any dispute.
       </p>
     </>
   );

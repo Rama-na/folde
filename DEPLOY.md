@@ -15,8 +15,8 @@ adapter, and the deploy fails.
 **`"name": "folde"` in it has to match the Worker on Cloudflare.** It is not the product name. Change
 one without the other and a second Worker is deployed while the first keeps serving the old site.
 
-**Fill in `lib/company.ts` first.** The legal pages have to say who operates the site, so a
-build on Cloudflare stops while any of the four lines is empty.
+`lib/company.ts` says who operates the site, for the legal pages. A build on Cloudflare stops if any
+line of it is empty.
 
 | Setting (Workers & Pages → folde → Settings → Build) | Value |
 |---|---|

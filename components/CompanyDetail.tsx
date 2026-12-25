@@ -4,6 +4,7 @@ const LABELS: Record<Detail, string> = {
   legalName: "operator's name",
   address: "registered address",
   jurisdiction: "jurisdiction",
+  courts: "place of the courts",
   supportEmail: "support address",
 };
 

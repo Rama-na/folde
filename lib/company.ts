@@ -8,13 +8,15 @@
  */
 export const COMPANY = {
   /** Registered name of the person or business, as it appears on official papers. */
-  legalName: "",
+  legalName: "BLANCHIC",
   /** Full registered address, on one line. */
-  address: "",
-  /** Whose courts and laws apply, for example "Karnataka, India". */
-  jurisdiction: "",
+  address: "Chromepet, Chennai, Tamil Nadu",
+  /** Whose laws apply. */
+  jurisdiction: "Tamil Nadu, India",
+  /** Where a dispute is heard. */
+  courts: "Chennai",
   /** An address somebody reads. */
-  supportEmail: "",
+  supportEmail: "support@thinnai.app",
 } as const;
 
 export type CompanyDetail = keyof typeof COMPANY;
