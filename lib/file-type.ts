@@ -136,3 +136,17 @@ export function nameFor(name: string, kind: FileKind): string {
   if (kind === "jpeg") return ext === "jpg" || ext === "jpeg" ? name : `${stem}.jpg`;
   return ext === kind ? name : `${stem}.${kind}`;
 }
+
+/**
+ * What a file made to fit a form is called: `marksheet-under-200KB.pdf`.
+ *
+ * The one the form refused is still in the same folder, and picking that again is how
+ * somebody gets refused twice. Letters, digits and hyphens only, because forms refuse
+ * other characters too.
+ */
+export function nameUnder(name: string, bytes: number): string {
+  const dot = name.lastIndexOf(".");
+  const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  const size = bytes % 1_000_000 === 0 ? `${bytes / 1_000_000}MB` : `${Math.floor(bytes / 1_000)}KB`;
+  return `${stem.replace(/-under-\d+[KM]B$/, "")}-under-${size}${end}`;
+}

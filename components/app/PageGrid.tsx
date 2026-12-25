@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowClockwise, ArrowLeft, ArrowRight, Check, MagnifyingGlassPlus, Trash, X } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowLeft, ArrowRight, Check, MagnifyingGlassPlus, Trash } from "@phosphor-icons/react";
 import dynamic from "next/dynamic";
 import { movedTo, useReorder } from "@/lib/use-reorder";
 import { useWorkspace, type Doc } from "@/lib/workspace";
@@ -87,7 +87,7 @@ export function ArrangePages({
               }}
               icon={<Trash size={22} weight="bold" aria-hidden />}
             />
-            <Act label="Done" onClick={() => setChosen([])} icon={<X size={22} weight="bold" aria-hidden />} />
+            <Act label="Done" onClick={() => setChosen([])} icon={<Check size={22} weight="bold" aria-hidden />} />
           </div>
         </div>
       )}

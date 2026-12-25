@@ -365,4 +365,4 @@ function filled(made: Made, rule: Requirement): Made {
 }
 
 const fillerNote = (added: number, min: number, what: string): string =>
-  `The form wants at least ${formatMinimum(min)}, so ${formatBytes(added)} of empty space was added inside the file. ${what} exactly the same.`;
+  `The form refuses files under ${formatMinimum(min)}, so this one was made ${formatBytes(added)} bigger with empty space. ${what} exactly the same.`;

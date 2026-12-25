@@ -49,7 +49,7 @@ const scanTo200 = (options: BrowserContextOptions): Journey => async (browser, o
   t.check("the saved file is under 200 KB", file.bytes.length <= 200_000, `${file.bytes.length} bytes`);
   t.check("and is a PDF that opens with all its pages", isPdf(file.bytes) && (await pagesIn(file.bytes)) === 3);
   t.check("the size on screen is the size of the file", (await app.text()).replace(/\s+/g, "").includes(formatBytes(file.bytes.length).replace(" ", "")));
-  t.check("it keeps its name", file.name === "scan-300dpi.pdf", file.name);
+  t.check("its name tells it from the one that was refused", file.name === "scan-300dpi-under-200KB.pdf", file.name);
   t.check("in well under a minute", took < 60_000, `${took}ms`);
   await app.close();
 };

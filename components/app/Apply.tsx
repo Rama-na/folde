@@ -120,8 +120,8 @@ function Slot({ item }: { item: Profile }) {
           {doc && croppable && (
             <p className="small">
               {item.requirement.pixels?.kind === "exact" && !changed && !onPaper(item.kind) && "The edges will be trimmed to this shape. "}
-              <button type="button" className="link min-h-[44px]" aria-label={`Line up ${item.label}`} onClick={() => setCropping(true)}>
-                Line up
+              <button type="button" className="link min-h-[44px]" aria-label={`Adjust ${item.label}`} onClick={() => setCropping(true)}>
+                Adjust
               </button>
             </p>
           )}

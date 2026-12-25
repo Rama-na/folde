@@ -38,6 +38,7 @@ function Choose() {
   const { facts, say } = useWorkspace();
   const { pick } = useStarter();
   const locked = chosen.filter((doc) => facts.get(doc.id)?.locked);
+  const papers = chosen.filter((doc) => facts.get(doc.id)?.kind === "pdf");
   const mail = goal.mode === "mail";
   const limit = mail ? goal.mail : (rule?.maxBytes ?? goal.upload);
   const total = chosen.reduce((n, doc) => n + doc.size, 0);
@@ -68,6 +69,22 @@ function Choose() {
         side={
           <>
             <LimitCard limit={limit} />
+            {/* The mistake that costs a second rejection: a photo at the size a certificate may be. */}
+            {!mail && !rule && papers.length > 0 && papers.length < chosen.length && (
+              <p className="mt-5">
+                Forms often want photos smaller.{" "}
+                <button
+                  type="button"
+                  className="link min-h-[44px]"
+                  onClick={() => {
+                    for (const doc of papers) exclude(doc.id);
+                    say(papers.length === 1 ? `Left out ${papers[0].name}` : `Left out ${papers.length} PDFs`, () => include(papers.map(({ id }) => id)));
+                  }}
+                >
+                  Do just the photos first
+                </button>
+              </p>
+            )}
             {job.phase === "cancelled" && (
               <p role="status" className="mt-6 font-medium">
                 Stopped. Nothing was made, and your files are still here.

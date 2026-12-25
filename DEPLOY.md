@@ -12,6 +12,9 @@ folde.ramana-jp.workers.dev. `wrangler.jsonc` says where the files are and has n
 purpose. **Do not delete that file:** without it Wrangler assumes a Next.js server, installs an
 adapter, and the deploy fails.
 
+**`"name": "folde"` in it has to match the Worker on Cloudflare.** It is not the product name. Change
+one without the other and a second Worker is deployed while the first keeps serving the old site.
+
 **Fill in `lib/company.ts` first.** The legal pages have to say who operates the site, so a
 build on Cloudflare stops while any of the four lines is empty.
 

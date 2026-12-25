@@ -72,6 +72,7 @@ const deliverable = ({ outcome, doc }: Finished): DeliverableFile => ({
 function One({ item }: { item: Finished }) {
   const { outcome, rule } = item;
   const { asked } = useFit();
+  const pages = useWorkspace().facts.get(item.source)?.pages;
   const limit = rule?.maxBytes ?? asked?.limit ?? outcome.size;
   const untouched = outcome.ok && outcome.rung === "passthrough";
   return (
@@ -106,7 +107,12 @@ function One({ item }: { item: Finished }) {
       <div className="mt-6">
         <Gauge size={outcome.size} limit={limit} original={outcome.originalSize} ok={outcome.ok} />
       </div>
-      {outcome.shortfall && <p className="mt-6 max-w-prose font-medium">{outcome.shortfall}</p>}
+      {outcome.shortfall && (
+        <p className="mt-6 max-w-prose font-medium">
+          {outcome.shortfall}
+          {(pages ?? 0) > 1 && ` It has ${pages} pages. With fewer it gets smaller, so keep only the ones the form asks for.`}
+        </p>
+      )}
       <Name item={item} />
     </JobLayout>
   );
@@ -173,7 +179,8 @@ function Summary({ good, bad, zip }: { good: readonly Finished[]; bad: readonly 
         ) : asked && batches.length > 0 && services.gmail ? (
           <SendBar items={good} batches={batches} zip={zip} limit={asked.limit} />
         ) : (
-          <SaveBar files={good.map(deliverable)} />
+          // With several emails the way through is one at a time, and this is the other way.
+          <SaveBar files={good.map(deliverable)} quiet={batches.length > 1} />
         )}
       </div>
     </section>
@@ -326,6 +333,9 @@ function Emails({ items, limit, zip, setZip }: { items: readonly Finished[]; lim
           {oversized.map(({ name }) => name).join(", ")} {oversized.length === 1 ? "is" : "are"} still too big to send even alone.
         </p>
       )}
+      {batches.length > 1 && (
+        <p className="mb-6 font-medium">Do one email at a time: save its files, attach them, send it, then do the next.</p>
+      )}
       <ol className="grid gap-8">
         {batches.map((batch) => (
           <li key={batch.index}>
@@ -352,7 +362,7 @@ function Emails({ items, limit, zip, setZip }: { items: readonly Finished[]; lim
                   Share
                 </button>
               )}
-              <button type="button" className="btn btn-plain" onClick={async () => downloadAll(await attachments(batch))}>
+              <button type="button" className={`btn ${batches.length > 1 ? "btn-save" : "btn-plain"}`} onClick={async () => downloadAll(await attachments(batch))}>
                 <DownloadSimple size={19} weight="bold" aria-hidden />
                 {zip ? `Save ${batchFileName(batch, batches.length, "zip")}` : batch.items.length === 1 ? "Save this file" : `Save these ${batch.items.length}`}
               </button>
@@ -448,23 +458,24 @@ function SendBar({ items, batches, zip, limit }: { items: readonly Finished[]; b
         </p>
       )}
       <ActionBar note={cost}>
-        <div className="flex gap-3">
+        {/* The big one is never the one that asks for money. */}
+        <div className={`flex gap-3 ${cost ? "flex-row-reverse" : ""}`}>
           {!tooBig && (
-            <button type="button" className="btn btn-go btn-big min-w-0 flex-1" disabled={busy} onClick={() => void send()}>
+            <button type="button" className={`btn btn-big ${cost ? "btn-plain" : "btn-go min-w-0 flex-1"}`} disabled={busy} onClick={() => void send()}>
               <PaperPlaneTilt size={22} weight="bold" aria-hidden />
               Send {batches.length === 1 ? "it" : `all ${batches.length}`}
             </button>
           )}
           <button
             type="button"
-            className={`btn btn-save btn-big ${tooBig ? "flex-1" : ""}`}
+            className={`btn btn-save btn-big ${tooBig || cost ? "min-w-0 flex-1" : ""}`}
             onClick={async () => {
               await downloadAll(files);
               say(files.length === 1 ? "Saved to your downloads" : `Saved ${files.length} files to your downloads`);
             }}
           >
             <DownloadSimple size={22} weight="bold" aria-hidden />
-            {files.length === 1 ? "Save" : tooBig ? `Save all ${files.length}` : "Save"}
+            {files.length > 1 && (tooBig || cost) ? `Save all ${files.length}` : "Save"}
           </button>
         </div>
       </ActionBar>
@@ -472,7 +483,7 @@ function SendBar({ items, batches, zip, limit }: { items: readonly Finished[]; b
   );
 }
 
-export function SaveBar({ files: given }: { files: readonly DeliverableFile[] }) {
+export function SaveBar({ files: given, quiet = false }: { files: readonly DeliverableFile[]; quiet?: boolean }) {
   const { say } = useWorkspace();
   const files = distinctNames(given);
   const [busy, setBusy] = useState(false);
@@ -482,7 +493,7 @@ export function SaveBar({ files: given }: { files: readonly DeliverableFile[] })
       <div className="flex gap-3">
         <button
           type="button"
-          className="btn btn-save btn-big min-w-0 flex-1"
+          className={`btn btn-big min-w-0 flex-1 ${quiet ? "btn-plain" : "btn-save"}`}
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -521,7 +532,7 @@ function TryAgainBar({ item }: { item?: Finished }) {
     <ActionBar>
       {long && (
         <button type="button" className="btn btn-go btn-big mb-3 w-full" onClick={() => open("extract", [item.source])}>
-          Keep only some pages
+          Choose pages to keep
         </button>
       )}
       <button

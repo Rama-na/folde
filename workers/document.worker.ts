@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { detectType, nameFor, outputName } from "@/lib/file-type";
+import { detectType, nameFor, nameUnder, outputName } from "@/lib/file-type";
 import { meetRequirement } from "@/modules/prepare";
 import { leavePhoto, shrinkFile } from "@/modules/shrink";
 import { browserCodec } from "@/modules/shrink/codec-browser";
@@ -81,9 +81,12 @@ async function handle(
 
   if (task.kind === "meet") {
     const met = await meetRequirement(source, task.rule, task.edit ?? {}, options);
+    const name = met.ok || met.rung !== "passthrough" ? nameFor(file.name, met.kind) : file.name;
+    // A file that was fine already is the same file, and keeps its name.
+    const remade = met.ok && (met.rung !== "passthrough" || met.size > met.originalSize);
     emit({
       id: file.id,
-      name: met.ok || met.rung !== "passthrough" ? nameFor(file.name, met.kind) : file.name,
+      name: remade && !task.named ? nameUnder(name, task.rule.maxBytes) : name,
       originalSize: met.originalSize,
       size: met.size,
       file: asBlob(met.bytes),

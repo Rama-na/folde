@@ -196,7 +196,7 @@ function Write() {
             <dt className="text-soft">To</dt>
             <dd className="font-semibold break-words">{good.join(", ")}</dd>
             <dt className="text-soft">From</dt>
-            <dd className="font-semibold">Your own Gmail</dd>
+            <dd className="font-semibold">{currentPass() ? "The Gmail account you chose" : "Your own Gmail. Google asks which account next."}</dd>
           </dl>
           <ol className="rows mt-4 border-y border-line">
             {parcel.parts.map((files, i) => {

@@ -180,26 +180,27 @@ h1, h2, h3 { text-wrap: balance; }
   /* ------------------------------------------------------------------- tape */
   .tape {
     --cell: 80px; --tick: var(--color-tape-ink);
-    background: var(--color-tape); color: var(--color-tape-ink);
-    overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding-left: 50%;
+    background: var(--color-sunk); color: var(--color-tape-ink);
+    overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
     scrollbar-width: none; overscroll-behavior-x: contain; cursor: grab; touch-action: pan-x;
   }
   .tape::-webkit-scrollbar { display: none; }
   .tape.dragging { cursor: grabbing; scroll-snap-type: none; }
   .tape:focus-visible { outline-offset: -5px; outline-color: var(--color-tape-ink); }
   .tape-track {
-    display: flex; width: max-content; min-width: 100%; padding: 0 50%; box-sizing: content-box;
-    background-origin: content-box; background-repeat: repeat-x;
+    /* The yellow stops where the numbers do, so the end of the tape looks like the end. */
+    display: flex; width: max-content; padding: 0 calc(50% - var(--cell) / 2); box-sizing: content-box;
+    background-color: var(--color-tape); background-origin: content-box; background-clip: content-box; background-repeat: repeat-x;
     background-image:
       linear-gradient(90deg, var(--tick) 2.5px, transparent 0),
       linear-gradient(90deg, var(--tick) 1.5px, transparent 0),
       linear-gradient(90deg, var(--tick) 1.5px, transparent 0);
     background-size: var(--cell) 32px, var(--cell) 22px, calc(var(--cell) / 10) 13px;
-    background-position: -1.25px 0, calc(var(--cell) / 2 - 0.75px) 0, -0.75px 0;
+    background-position: calc(var(--cell) / 2 - 1.25px) 0, -0.75px 0, -0.75px 0;
   }
   .tape-stop {
-    width: var(--cell); height: 92px; flex: none; padding: 0 0 12px 9px;
-    scroll-snap-align: start; display: flex; align-items: flex-end; text-align: left;
+    width: var(--cell); height: 92px; flex: none; padding-bottom: 12px;
+    scroll-snap-align: center; display: flex; align-items: baseline; justify-content: center; align-content: end; flex-wrap: wrap;
     font-stretch: 75%; font-weight: 700; font-size: 27px; line-height: 1; letter-spacing: -0.01em;
   }
   .tape-stop small { font-size: 13px; margin-left: 3px; letter-spacing: 0; }

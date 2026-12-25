@@ -17,7 +17,13 @@ export type FileTask =
   /** An email attachment: get under this many bytes. */
   | { kind: "fit"; target: number }
   /** A form: meet every rule it has. */
-  | { kind: "meet"; rule: Requirement; edit?: Edit };
+  | {
+      kind: "meet";
+      rule: Requirement;
+      edit?: Edit;
+      /** The form asks for this name, so it is not to be touched. */
+      named?: boolean;
+    };
 
 export interface WorkerFile {
   id: string;

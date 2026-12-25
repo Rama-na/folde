@@ -152,7 +152,7 @@ export function Tape({
         </div>
       </div>
       {/* The line the limit is read against. */}
-      <div aria-hidden className="pointer-events-none absolute -top-3 bottom-0 left-1/2 w-[3px] -translate-x-1/2 bg-tape-ink">
+      <div aria-hidden className="pointer-events-none absolute -top-3 left-1/2 h-[54px] w-[4px] -translate-x-1/2 bg-tape-ink lg:h-[62px]">
         <span className="absolute inset-x-0 top-0 h-3 bg-ink" />
       </div>
     </div>

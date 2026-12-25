@@ -89,7 +89,7 @@ export function CropEditor({
     setView((now) => moved({ ...(now ?? shown), zoom: Math.min(furthest, Math.max(least, zoom)) }, 0, 0, upright, aspect));
 
   return (
-    <FullScreen label={`Line up ${title}`} onClose={onClose}>
+    <FullScreen label={`Adjust ${title}`} onClose={onClose}>
       <div className="flex h-16 flex-none items-center gap-2 pr-2 pl-5">
         <h2 className="title min-w-0 flex-1 truncate">{title}</h2>
         <button type="button" className="icon-btn" aria-label="Close without saving" onClick={onClose}>

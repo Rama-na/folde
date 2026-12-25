@@ -137,7 +137,7 @@ export function ToolScreen({
     if (good.length < least) return tool.id === "merge" ? "Add at least two files to join." : null;
     if (tool.id === "extract" && taken.length === 0) return "Pick the pages to keep. The rest are left out.";
     if (tool.id === "organise" && arranged.length === 0) return "Every page is gone. Keep at least one.";
-    if (tool.id === "organise" && unchanged) return "Hold a page to move it. Press one to turn or remove it.";
+    if (tool.id === "organise" && unchanged) return "Tap a page to turn or remove it. Hold and drag to move it.";
     if (tool.id === "protect" && password.length < 4) return "Use at least 4 characters.";
     if (tool.id === "unlock" && password === "") return "Type the password it opens with.";
     return null;

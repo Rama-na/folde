@@ -4,6 +4,7 @@
  * What comes out is opened with sharp and pdf-lib, not with the code under test, and
  * measured again here.
  */
+import { nameUnder } from "../lib/file-type";
 import { cropFor, viewFor, wholeZoom } from "@/modules/prepare/frame";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -50,6 +51,11 @@ async function main(): Promise<void> {
   const photo = fixture("photo.jpg");
   const signature = await signaturePhoto(1800, 1200);
   const scan = fixture("scan-300dpi.pdf");
+
+  section("telling the finished file from the one that was refused");
+  check("the limit is in the name", nameUnder("marks.pdf", 200_000) === "marks-under-200KB.pdf");
+  check("fitting it again does not pile them up", nameUnder("marks-under-200KB.pdf", 100_000) === "marks-under-100KB.pdf");
+  check("no second dot, which some forms refuse", nameUnder("photo.jpg", 1_500_000) === "photo-under-1500KB.jpg" && nameUnder("a.pdf", 2_000_000) === "a-under-2MB.pdf");
 
   section("every published profile");
   await Promise.all(

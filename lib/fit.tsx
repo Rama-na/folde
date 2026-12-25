@@ -198,7 +198,7 @@ export function FitProvider({ children }: { children: React.ReactNode }) {
           ...pick(doc),
           id: item.id,
           name: item.saveAs ? item.saveAs + (/\.\w+$/.exec(doc.name)?.[0] ?? "") : doc.name,
-          task: { kind: "meet", rule: item.requirement, edit: edits.get(item.id) ?? (onPaper(item.kind) ? { whole: true } : undefined) },
+          task: { kind: "meet", rule: item.requirement, edit: edits.get(item.id) ?? (onPaper(item.kind) ? { whole: true } : undefined), named: Boolean(item.saveAs) },
         })),
         null,
       );
@@ -277,9 +277,6 @@ function planText(
   };
   const small = chosen.filter((doc) => doc.size <= limit && stays(doc)).length;
   if (rule) return "Each file is checked against every rule you set.";
-  // The mistake that costs a second rejection: a photo at the size a certificate may be.
-  const kinds = new Set(chosen.flatMap((doc) => facts.get(doc.id)?.kind ?? []));
-  if (kinds.has("pdf") && kinds.size > 1) return "All of these get the same limit. If your form has another one for photos, do those on their own.";
   if (small === 0) return null;
   if (small === chosen.length) {
     return chosen.length === 1

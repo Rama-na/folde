@@ -303,7 +303,7 @@ function explainShortfall(
   if (rasterizeUnavailable) {
     return `${gap} Converting the pages to images would get there, but that would remove selectable text.`;
   }
-  return `${gap} Splitting it into separate pages and uploading them one at a time is usually the way through.`;
+  return gap;
 }
 
 /**
